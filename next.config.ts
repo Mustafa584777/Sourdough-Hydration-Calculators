@@ -19,15 +19,15 @@ const nextConfig: NextConfig = {
     optimizePackageImports: ['lucide-react'],
   },
   images: {
-    formats: ['image/avif', 'image/webp'],
-    minimumCacheTTL: ONE_YEAR_SECONDS,
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'picsum.photos',
-        port: '',
-        pathname: '/**',
-      },
+    unoptimized: true,
+  },
+  output: 'standalone',
+  outputFileTracingExcludes: {
+    '*': [
+      'public/assets/**/*',
+      '.git/**/*',
+      '.open-next/**/*',
+      '.wrangler/**/*',
     ],
   },
   async headers() {
@@ -52,7 +52,6 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  output: 'standalone',
   webpack: (config, { dev, isServer, webpack }) => {
     // Replace Next.js built-in legacy ES2019 polyfills on client builds targeting modern browsers (ES2022+)
     if (!isServer) {
