@@ -8,6 +8,7 @@ import {
   Check,
   Copy,
   Image as ImageIcon,
+  Link2,
   Plus,
   Printer,
   RotateCcw,
@@ -20,11 +21,15 @@ import {
   GRAMS_PER_OUNCE,
   RECIPE_PRESETS,
   RecipeState,
+  SAVED_FORMULAS_KEY,
+  SavedFormula,
   TargetModeState,
   Unit,
   calculateSourdough,
   calculateTargetHydration,
+  decodeRecipeFromSearchParams,
   displayValueToGrams,
+  encodeRecipeToSearchParams,
   formatNumberInput,
   formatRecipeClipboardText,
   formatWeight,
@@ -33,6 +38,7 @@ import {
 } from '@/lib/sourdough-math';
 import { DoughConsistencyMeter } from '@/components/DoughConsistencyMeter';
 import { ShareCardModal } from '@/components/ShareCardModal';
+import { SourdoughAdvancedPanel } from '@/components/SourdoughAdvancedPanel';
 import { trackEvent } from '@/lib/analytics';
 
 interface NumericUnitInputProps {
@@ -114,13 +120,63 @@ export function SourdoughCalculator() {
   const [recipe, setRecipe] = useState<RecipeState>(DEFAULT_RECIPE_STATE);
   const [targetState, setTargetState] = useState<TargetModeState>(DEFAULT_TARGET_STATE);
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [scaleFocused, setScaleFocused] = useState(false);
   const [customScaleDraft, setCustomScaleDraft] = useState<string>('1');
+  const [scaleMode, setScaleMode] = useState<'multiplier' | 'loaf'>('multiplier');
+  const [loafCount, setLoafCount] = useState<number>(2);
+  const [targetLoafGrams, setTargetLoafGrams] = useState<number>(900);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [savedFormulas, setSavedFormulas] = useState<SavedFormula[]>([]);
   const hasInteractedRef = useRef(false);
 
   const result = useMemo(() => calculateSourdough(recipe), [recipe]);
+  const baseBatchResult = useMemo(
+    () => calculateSourdough({ ...recipe, scaleMultiplier: 1 }),
+    [recipe]
+  );
   const targetResult = useMemo(() => calculateTargetHydration(targetState), [targetState]);
+
+  const activeAdvancedCount = useMemo(() => {
+    let count = 0;
+    if (recipe.starterFlourName && recipe.starterFlourName !== 'Bread Flour') count++;
+    if ((recipe.milkGrams ?? 0) > 0) count++;
+    if ((recipe.butterGrams ?? 0) > 0) count++;
+    if ((recipe.oilGrams ?? 0) > 0) count++;
+    if ((recipe.eggGrams ?? 0) > 0) count++;
+    if ((recipe.honeyGrams ?? 0) > 0) count++;
+    return count;
+  }, [recipe]);
+
+  // Restore shareable formula from URL params and load saved formulas locally (client-only)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const decoded = decodeRecipeFromSearchParams(window.location.search);
+        if (decoded) {
+          setRecipe(decoded.state);
+          setActivePresetId(null);
+          if (decoded.unit) setUnit(decoded.unit);
+          if (decoded.hasAdvanced) setAdvancedOpen(true);
+        }
+      } catch {
+        // Ignore malformed URL query
+      }
+
+      try {
+        const raw = window.localStorage.getItem(SAVED_FORMULAS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as SavedFormula[];
+          if (Array.isArray(parsed)) setSavedFormulas(parsed.slice(0, 12));
+        }
+      } catch {
+        // localStorage unavailable
+      }
+    }, 0);
+
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Listen for preset load requests triggered from the below-the-fold Hydration Chart
   useEffect(() => {
@@ -212,6 +268,65 @@ export function SourdoughCalculator() {
     } catch {
       // Clipboard API unavailable
     }
+  };
+
+  const handleCopyShareLink = async () => {
+    try {
+      const qs = encodeRecipeToSearchParams(recipe, unit);
+      const url = `${window.location.origin}${window.location.pathname}?${qs}`;
+      await navigator.clipboard.writeText(url);
+      setLinkCopied(true);
+      trackEvent('share_link_copied', {
+        hydration_pct: Number(result.trueHydrationPct.toFixed(1)),
+        has_advanced: activeAdvancedCount > 0,
+      });
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      // Clipboard API unavailable
+    }
+  };
+
+  const handleSaveFormula = (name: string) => {
+    const nextItem: SavedFormula = {
+      id: `saved-${Date.now()}`,
+      name,
+      hydrationPct: result.trueHydrationPct,
+      savedAt: new Date().toISOString(),
+      state: structuredClone(recipe),
+    };
+    const nextList = [nextItem, ...savedFormulas].slice(0, 12);
+    setSavedFormulas(nextList);
+    try {
+      window.localStorage.setItem(SAVED_FORMULAS_KEY, JSON.stringify(nextList));
+    } catch {
+      // localStorage quota exceeded / disabled
+    }
+    trackEvent('formula_saved', { hydration_pct: Number(result.trueHydrationPct.toFixed(1)) });
+  };
+
+  const handleLoadSavedFormula = (formula: SavedFormula) => {
+    setMode('forward');
+    setRecipe(structuredClone(formula.state));
+    setActivePresetId(null);
+    trackEvent('saved_formula_loaded', { hydration_pct: Number(formula.hydrationPct.toFixed(1)) });
+  };
+
+  const handleDeleteSavedFormula = (id: string) => {
+    const nextList = savedFormulas.filter((item) => item.id !== id);
+    setSavedFormulas(nextList);
+    try {
+      window.localStorage.setItem(SAVED_FORMULAS_KEY, JSON.stringify(nextList));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const applyLoafWeightScale = (count: number, perLoafGrams: number) => {
+    const baseWeight = baseBatchResult.totalDoughGrams;
+    if (baseWeight <= 0) return;
+    const totalTarget = Math.max(100, count * perLoafGrams);
+    const nextMultiplier = Math.max(0.1, Math.min(50, Math.round((totalTarget / baseWeight) * 100) / 100));
+    setRecipe((prev) => ({ ...prev, scaleMultiplier: nextMultiplier }));
   };
 
   const handleTransferTargetToForward = () => {
@@ -771,74 +886,170 @@ export function SourdoughCalculator() {
 
               <div className="my-5 border-t border-stone-200/80" />
 
-              {/* Recipe Scaler Multiplier */}
-              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <span className="text-sm font-semibold text-[#1C1917]">
-                    Recipe Scaler
-                  </span>
-                  <p className="text-xs text-stone-500">
-                    Scale batch for multiple loaves proportionally
-                  </p>
-                </div>
+              {/* Recipe Scaler (Multiplier OR Target Loaf Weight) */}
+              <div className="space-y-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <span className="text-sm font-semibold text-[#1C1917]">
+                      Recipe Scaler
+                    </span>
+                    <p className="text-xs text-stone-500">
+                      {scaleMode === 'multiplier'
+                        ? 'Scale batch for multiple loaves proportionally'
+                        : `Auto-scaled to ${recipe.scaleMultiplier.toFixed(2)}x (${formatWeight(result.totalDoughGrams, unit)} total)`}
+                    </p>
+                  </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    { label: '0.5x', val: 0.5 },
-                    { label: '1x (1 Loaf)', val: 1 },
-                    { label: '2x (2 Loaves)', val: 2 },
-                    { label: '3x', val: 3 },
-                  ].map((opt) => (
+                  <div className="inline-flex self-start rounded-lg border border-stone-200 bg-stone-100 p-0.5 sm:self-auto">
                     <button
-                      key={opt.val}
                       type="button"
-                      onClick={() =>
-                        setRecipe((prev) => ({ ...prev, scaleMultiplier: opt.val }))
-                      }
-                      className={`h-9 rounded-lg border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        recipe.scaleMultiplier === opt.val
-                          ? 'border-[#1C1917] bg-[#1C1917] text-white'
-                          : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
+                      onClick={() => setScaleMode('multiplier')}
+                      className={`h-8 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        scaleMode === 'multiplier'
+                          ? 'bg-white text-[#1C1917] shadow-xs'
+                          : 'text-stone-600 hover:text-[#1C1917]'
                       }`}
                     >
-                      {opt.label}
+                      Multiplier
                     </button>
-                  ))}
-
-                  <div className="relative w-20 shrink-0">
-                    <input
-                      id="custom-scale-input"
-                      aria-label="Custom loaf multiplier"
-                      type="number"
-                      inputMode="decimal"
-                      min={0.1}
-                      max={50}
-                      step={0.5}
-                      value={scaleFocused ? customScaleDraft : String(recipe.scaleMultiplier)}
-                      onFocus={(e) => {
-                        setScaleFocused(true);
-                        setCustomScaleDraft(String(recipe.scaleMultiplier));
-                        e.currentTarget.select();
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setScaleMode('loaf');
+                        trackEvent('scale_by_loaf_selected');
                       }}
-                      onChange={(e) => {
-                        setCustomScaleDraft(e.target.value);
-                        const v = Number.parseFloat(e.target.value);
-                        if (!Number.isNaN(v) && v >= 0.1) {
-                          setRecipe((prev) => ({ ...prev, scaleMultiplier: v }));
-                        }
-                      }}
-                      onBlur={() => {
-                        setScaleFocused(false);
-                        setCustomScaleDraft(String(recipe.scaleMultiplier));
-                      }}
-                      className="h-9 w-full rounded-lg border border-stone-300 bg-white pr-6 pl-2.5 font-mono text-xs font-semibold text-[#1C1917] tabular-nums focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20"
-                    />
-                    <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 font-mono text-xs text-stone-400">
-                      x
-                    </span>
+                      className={`h-8 rounded-md px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        scaleMode === 'loaf'
+                          ? 'bg-white text-[#1C1917] shadow-xs'
+                          : 'text-stone-600 hover:text-[#1C1917]'
+                      }`}
+                    >
+                      Loaf Weight
+                    </button>
                   </div>
                 </div>
+
+                {scaleMode === 'multiplier' ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { label: '0.5x', val: 0.5 },
+                      { label: '1x (1 Loaf)', val: 1 },
+                      { label: '2x (2 Loaves)', val: 2 },
+                      { label: '3x', val: 3 },
+                    ].map((opt) => (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() =>
+                          setRecipe((prev) => ({ ...prev, scaleMultiplier: opt.val }))
+                        }
+                        className={`h-9 rounded-lg border px-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          recipe.scaleMultiplier === opt.val
+                            ? 'border-[#1C1917] bg-[#1C1917] text-white'
+                            : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+
+                    <div className="relative w-20 shrink-0">
+                      <input
+                        id="custom-scale-input"
+                        aria-label="Custom loaf multiplier"
+                        type="number"
+                        inputMode="decimal"
+                        min={0.1}
+                        max={50}
+                        step={0.5}
+                        value={scaleFocused ? customScaleDraft : String(recipe.scaleMultiplier)}
+                        onFocus={(e) => {
+                          setScaleFocused(true);
+                          setCustomScaleDraft(String(recipe.scaleMultiplier));
+                          e.currentTarget.select();
+                        }}
+                        onChange={(e) => {
+                          setCustomScaleDraft(e.target.value);
+                          const v = Number.parseFloat(e.target.value);
+                          if (!Number.isNaN(v) && v >= 0.1) {
+                            setRecipe((prev) => ({ ...prev, scaleMultiplier: v }));
+                          }
+                        }}
+                        onBlur={() => {
+                          setScaleFocused(false);
+                          setCustomScaleDraft(String(recipe.scaleMultiplier));
+                        }}
+                        className="h-9 w-full rounded-lg border border-stone-300 bg-white pr-6 pl-2.5 font-mono text-xs font-semibold text-[#1C1917] tabular-nums focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20"
+                      />
+                      <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 font-mono text-xs text-stone-400">
+                        x
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3 rounded-xl border border-stone-200/80 bg-[#FAF8F5] p-3">
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="target-loaf-count"
+                        className="block text-[11px] font-semibold text-stone-600"
+                      >
+                        Number of Loaves
+                      </label>
+                      <input
+                        id="target-loaf-count"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={40}
+                        step={1}
+                        value={loafCount}
+                        onChange={(e) => {
+                          const nextCount = Math.max(1, Number.parseInt(e.target.value, 10) || 1);
+                          setLoafCount(nextCount);
+                          applyLoafWeightScale(nextCount, targetLoafGrams);
+                        }}
+                        className="h-9 w-full rounded-lg border border-stone-300 bg-white px-3 font-mono text-xs font-semibold text-[#1C1917] tabular-nums focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="target-per-loaf-weight"
+                        className="block text-[11px] font-semibold text-stone-600"
+                      >
+                        Weight per Loaf ({unit})
+                      </label>
+                      <NumericUnitInput
+                        id="target-per-loaf-weight"
+                        grams={targetLoafGrams}
+                        unit={unit}
+                        ariaLabel="Target weight per loaf"
+                        onChangeGrams={(g) => {
+                          setTargetLoafGrams(g);
+                          applyLoafWeightScale(loafCount, g);
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
+
+              {/* Collapsible Advanced Options Drawer (hidden by default so beginners stay focused) */}
+              <SourdoughAdvancedPanel
+                isOpen={advancedOpen}
+                onToggle={() => setAdvancedOpen((prev) => !prev)}
+                recipe={recipe}
+                unit={unit}
+                enrichedWaterGrams={result.enrichedWaterGrams}
+                activeAdvancedCount={activeAdvancedCount}
+                savedFormulas={savedFormulas}
+                onUpdateRecipe={(updater) => {
+                  setActivePresetId(null);
+                  setRecipe(updater);
+                }}
+                onSaveFormula={handleSaveFormula}
+                onLoadFormula={handleLoadSavedFormula}
+                onDeleteFormula={handleDeleteSavedFormula}
+              />
 
               {/* Mobile Live Result Sticky Bar (stays pinned while editing inputs) */}
               <div
@@ -996,8 +1207,15 @@ export function SourdoughCalculator() {
                         <td className="py-2.5 px-2 text-right font-mono text-stone-700 tabular-nums">
                           {formatWeight(result.addedWaterGrams, unit)}
                         </td>
-                        <td className="py-2.5 px-2 text-right font-mono text-stone-600 tabular-nums">
-                          +{formatWeight(result.starterWaterGrams, unit)}
+                        <td
+                          className="py-2.5 px-2 text-right font-mono text-stone-600 tabular-nums"
+                          title={
+                            result.enrichedWaterGrams > 0
+                              ? 'Starter water + liquid from enriched add-ins'
+                              : undefined
+                          }
+                        >
+                          +{formatWeight(result.starterWaterGrams + result.enrichedWaterGrams, unit)}
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono font-semibold text-[#C2410C] tabular-nums">
                           {formatWeight(result.totalWaterGrams, unit)}
@@ -1009,7 +1227,11 @@ export function SourdoughCalculator() {
 
                       <tr className="hover:bg-stone-50/70">
                         <td className="py-2.5 pr-3 font-medium text-stone-700">
-                          Starter ({recipe.starterHydrationPct}% hyd.)
+                          Starter ({recipe.starterHydrationPct}% hyd.
+                          {result.starterFlourName !== 'Bread Flour'
+                            ? ` · ${result.starterFlourName}`
+                            : ''}
+                          )
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono text-stone-700 tabular-nums">
                           {formatWeight(result.starterGrams, unit)}
@@ -1040,6 +1262,28 @@ export function SourdoughCalculator() {
                           {result.saltPercentOfTotalFlour.toFixed(1)}%
                         </td>
                       </tr>
+
+                      {result.scaledEnriched.map((item) => (
+                        <tr key={item.key} className="hover:bg-stone-50/70">
+                          <td className="py-2.5 pr-3 font-medium text-stone-700">
+                            {item.label}
+                          </td>
+                          <td className="py-2.5 px-2 text-right font-mono text-stone-700 tabular-nums">
+                            {formatWeight(item.weightGrams, unit)}
+                          </td>
+                          <td className="py-2.5 px-2 text-right font-mono text-stone-500 tabular-nums">
+                            {item.waterGrams > 0
+                              ? `${formatWeight(item.waterGrams, unit)}W`
+                              : '0g W'}
+                          </td>
+                          <td className="py-2.5 px-2 text-right font-mono font-medium text-[#1C1917] tabular-nums">
+                            {formatWeight(item.weightGrams, unit)}
+                          </td>
+                          <td className="py-2.5 pl-2 text-right font-mono text-stone-600 tabular-nums">
+                            {item.pctOfTotalFlour.toFixed(1)}%
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                     <tfoot>
                       <tr className="border-t-2 border-stone-200 font-semibold text-[#1C1917]">
@@ -1054,11 +1298,9 @@ export function SourdoughCalculator() {
                           {formatWeight(result.totalDoughGrams, unit)}
                         </td>
                         <td className="pt-3 pl-2 text-right font-mono text-stone-600 tabular-nums">
-                          {(
-                            100 +
-                            result.trueHydrationPct +
-                            result.saltPercentOfTotalFlour
-                          ).toFixed(1)}
+                          {result.totalFlourGrams > 0
+                            ? ((result.totalDoughGrams / result.totalFlourGrams) * 100).toFixed(1)
+                            : '0.0'}
                           %
                         </td>
                       </tr>
@@ -1083,6 +1325,24 @@ export function SourdoughCalculator() {
                     <>
                       <Copy className="h-4 w-4" aria-hidden="true" />
                       <span>Copy Recipe</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-[#1C1917] transition-colors hover:bg-stone-50 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  {linkCopied ? (
+                    <>
+                      <Check className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                      <span>Link Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="h-4 w-4 text-[#C2410C]" aria-hidden="true" />
+                      <span>Share Link</span>
                     </>
                   )}
                 </button>
