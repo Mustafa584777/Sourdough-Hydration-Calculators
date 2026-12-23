@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { FAQ_ITEMS, HYDRATION_CHART_ROWS } from '@/lib/sourdough-math';
 import { FaqAccordion } from '@/components/FaqAccordion';
 import { PresetLoaderButton } from '@/components/PresetLoaderButton';
@@ -171,6 +173,16 @@ export function EditorialSections() {
                 Notice the difference: skipping the starter math yields 340 ÷ 450 = 75.6%,
                 a 2.4% error that changes dough handling in the bowl.
               </p>
+
+              <div className="mt-4 border-t border-stone-200/80 pt-3.5">
+                <Link
+                  href="/starter-hydration-calculator"
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#C2410C] underline-offset-4 hover:underline"
+                >
+                  <span>Need to feed or convert your starter first?</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              </div>
             </aside>
           </div>
         </section>

@@ -31,13 +31,19 @@ export function Header() {
 
         <nav
           aria-label="Primary navigation"
-          className="hidden md:flex items-center gap-7 text-sm font-medium text-stone-600"
+          className="hidden md:flex items-center gap-6 text-sm font-medium text-stone-600"
         >
           <Link
             href="/#calculator"
             className="hover:text-[#1C1917] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
           >
-            Calculator
+            Dough Calculator
+          </Link>
+          <Link
+            href="/starter-hydration-calculator"
+            className="hover:text-[#1C1917] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+          >
+            Starter Ratio
           </Link>
           <Link
             href="/#hydration-chart"

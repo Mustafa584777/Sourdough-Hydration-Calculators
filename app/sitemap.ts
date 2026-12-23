@@ -3,42 +3,49 @@ import type { MetadataRoute } from 'next';
 const SITE_URL = 'https://sourdoughhydrationcalculator.online';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date('2026-11-13T00:00:00.000Z');
+  const updatedToday = new Date('2026-12-22T00:00:00.000Z');
+  const initialDate = new Date('2026-11-13T00:00:00.000Z');
 
   return [
     {
       url: `${SITE_URL}/`,
-      lastModified,
+      lastModified: updatedToday,
       changeFrequency: 'weekly',
       priority: 1.0,
     },
     {
+      url: `${SITE_URL}/starter-hydration-calculator`,
+      lastModified: updatedToday,
+      changeFrequency: 'weekly',
+      priority: 0.9,
+    },
+    {
       url: `${SITE_URL}/about`,
-      lastModified,
+      lastModified: initialDate,
       changeFrequency: 'monthly',
       priority: 0.7,
     },
     {
       url: `${SITE_URL}/contact`,
-      lastModified,
+      lastModified: initialDate,
       changeFrequency: 'monthly',
       priority: 0.6,
     },
     {
       url: `${SITE_URL}/privacy-policy`,
-      lastModified,
-      changeFrequency: 'yearly',
+      lastModified: updatedToday,
+      changeFrequency: 'monthly',
       priority: 0.4,
     },
     {
       url: `${SITE_URL}/terms`,
-      lastModified,
+      lastModified: initialDate,
       changeFrequency: 'yearly',
       priority: 0.4,
     },
     {
       url: `${SITE_URL}/disclaimer`,
-      lastModified,
+      lastModified: initialDate,
       changeFrequency: 'yearly',
       priority: 0.4,
     },

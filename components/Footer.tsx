@@ -31,6 +31,12 @@ export function Footer() {
           className="flex flex-wrap items-center gap-x-6 gap-y-2.5 shrink-0"
         >
           <Link
+            href="/starter-hydration-calculator"
+            className="font-medium text-stone-600 hover:text-[#1C1917] hover:underline underline-offset-4 whitespace-nowrap"
+          >
+            Starter Calculator
+          </Link>
+          <Link
             href="/about"
             className="font-medium text-stone-600 hover:text-[#1C1917] hover:underline underline-offset-4 whitespace-nowrap"
           >
