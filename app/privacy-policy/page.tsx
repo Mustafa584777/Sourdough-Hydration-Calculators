@@ -28,7 +28,7 @@ export default function PrivacyPolicyPage() {
 
         <article className="mt-6 rounded-2xl border border-stone-200/90 bg-white p-6 sm:p-10">
           <p className="text-xs font-semibold uppercase tracking-widest text-stone-500">
-            Legal · Last Updated November 2026
+            Legal · Last Updated December 2026
           </p>
           <h1 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-[#1C1917] sm:text-4xl [text-wrap:balance]">
             Privacy Policy
@@ -46,13 +46,13 @@ export default function PrivacyPolicyPage() {
           <div className="space-y-6 text-sm leading-relaxed text-stone-700 sm:text-base">
             <section className="space-y-2">
               <h2 className="font-serif text-xl font-semibold text-[#1C1917]">
-                1. Local Browser Calculations (No Recipe Collection)
+                1. Local Browser Calculations (No Recipe Storage)
               </h2>
               <p>
                 Every calculation—including flour blends, water weights, starter
                 hydration splits, batch scaling, and PNG recipe card rendering—is
-                executed 100% locally inside your web browser. We do not transmit, log,
-                or store your recipes or custom ingredient inputs on any server.
+                executed 100% locally inside your web browser. We do not transmit, sell,
+                or store your personal recipes on any server database.
               </p>
             </section>
 
@@ -74,9 +74,71 @@ export default function PrivacyPolicyPage() {
               </p>
             </section>
 
+            <section className="space-y-2.5">
+              <h2 className="font-serif text-xl font-semibold text-[#1C1917]">
+                3. Analytics, Cookies &amp; Usability Tools
+              </h2>
+              <p>
+                To keep this free tool fast, accurate, and easy to use on every device,
+                we use privacy-focused measurement and diagnostics tools that rely on
+                first-party and third-party cookies or similar technologies:
+              </p>
+              <ul className="list-disc space-y-2 pl-5">
+                <li>
+                  <strong>Google Tag Manager &amp; Google Analytics:</strong> Helps us
+                  understand aggregated traffic trends, device compatibility, and which
+                  calculator features (such as presets, unit toggles, or print sheets)
+                  are most helpful. You can review how Google handles data in the{' '}
+                  <a
+                    href="https://policies.google.com/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[#C2410C] underline-offset-4 hover:underline"
+                  >
+                    Google Privacy Policy
+                  </a>{' '}
+                  or opt out with the{' '}
+                  <a
+                    href="https://tools.google.com/dlpage/gaoptout"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[#C2410C] underline-offset-4 hover:underline"
+                  >
+                    Google Analytics Opt-out Browser Add-on
+                  </a>
+                  .
+                </li>
+                <li>
+                  <strong>Microsoft Clarity:</strong> We partner with Microsoft Clarity
+                  to capture how you use and interact with our website through behavioral
+                  metrics, heatmaps, and session replay to improve and optimize our
+                  calculator and fix layout or usability issues. Website usage data is
+                  captured using first- and third-party cookies and other tracking
+                  technologies to determine feature popularity and site performance. We
+                  do not use this information to identify you personally, and typed form
+                  values are masked by default. For more information about how Microsoft
+                  collects and uses your data, visit the{' '}
+                  <a
+                    href="https://privacy.microsoft.com/en-us/privacystatement"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[#C2410C] underline-offset-4 hover:underline"
+                  >
+                    Microsoft Privacy Statement
+                  </a>
+                  .
+                </li>
+              </ul>
+              <p className="text-sm text-stone-600">
+                <strong>Your Choices:</strong> You can disable or clear cookies at any
+                time in your browser settings or use a content blocker. All calculator
+                features continue to work normally even if analytics scripts are blocked.
+              </p>
+            </section>
+
             <section className="space-y-2">
               <h2 className="font-serif text-xl font-semibold text-[#1C1917]">
-                3. Hosting &amp; Standard Server Logs
+                4. Hosting &amp; Standard Server Logs
               </h2>
               <p>
                 Like most websites hosted on modern cloud infrastructure (such as Vercel),
@@ -89,7 +151,7 @@ export default function PrivacyPolicyPage() {
 
             <section className="space-y-2">
               <h2 className="font-serif text-xl font-semibold text-[#1C1917]">
-                4. Third-Party Links &amp; Updates
+                5. Third-Party Links &amp; Updates
               </h2>
               <p>
                 We may update this Privacy Policy periodically to reflect improvements

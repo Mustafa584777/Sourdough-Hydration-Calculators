@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
   Check,
   Copy,
@@ -838,10 +839,45 @@ export function SourdoughCalculator() {
                   </div>
                 </div>
               </div>
+
+              {/* Mobile Live Result Sticky Bar (stays pinned while editing inputs) */}
+              <div
+                aria-live="polite"
+                className="sticky bottom-0 z-30 -mx-5 -mb-5 mt-5 flex items-center justify-between gap-3 rounded-b-2xl border-t border-stone-200 bg-white/95 px-5 py-3 backdrop-blur-md shadow-[0_-8px_24px_-12px_rgba(28,25,23,0.18)] sm:-mx-6 sm:-mb-6 sm:px-6 lg:hidden"
+              >
+                <div className="min-w-0">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-stone-500">
+                    True Hydration · Live
+                  </span>
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-serif text-2xl font-bold leading-none text-[#C2410C] tabular-nums">
+                      {result.trueHydrationPct.toFixed(1)}%
+                    </span>
+                    <span className="truncate font-mono text-xs font-medium text-stone-600 tabular-nums">
+                      {formatWeight(result.totalDoughGrams, unit)} dough
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    document
+                      .getElementById('results-card')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#C2410C] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#9A3412] cursor-pointer whitespace-nowrap"
+                >
+                  <span>Breakdown</span>
+                  <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
             {/* RIGHT COLUMN: LIVE OUTPUT DASHBOARD */}
-            <div className="print-clean-card rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 lg:col-span-6">
+            <div
+              id="results-card"
+              className="print-clean-card scroll-mt-4 rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 lg:col-span-6"
+            >
               {/* Hero True Hydration Display */}
               <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200/80 pb-5">
                 <div>
@@ -1303,10 +1339,51 @@ export function SourdoughCalculator() {
                 </div>
               </div>
             </div>
+
+            {/* Mobile Live Result Sticky Bar (Target Hydration Mode) */}
+            <div
+              aria-live="polite"
+              className="sticky bottom-0 z-30 -mx-5 -mb-5 mt-5 flex items-center justify-between gap-3 rounded-b-2xl border-t border-stone-200 bg-white/95 px-5 py-3 backdrop-blur-md shadow-[0_-8px_24px_-12px_rgba(28,25,23,0.18)] sm:-mx-6 sm:-mb-6 sm:px-6 lg:hidden"
+            >
+              <div className="min-w-0">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-stone-500">
+                  {targetResult.isFeasible ? 'Added Water Needed' : 'Check Target'}
+                </span>
+                {targetResult.isFeasible ? (
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-serif text-2xl font-bold leading-none text-[#C2410C] tabular-nums">
+                      {formatWeight(targetResult.addedWaterNeededGrams, unit)}
+                    </span>
+                    <span className="truncate font-mono text-xs font-medium text-stone-600 tabular-nums">
+                      for {targetState.targetHydrationPct.toFixed(1)}%
+                    </span>
+                  </div>
+                ) : (
+                  <span className="block truncate text-sm font-semibold text-red-700">
+                    Not reachable
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  document
+                    .getElementById('target-results-card')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#C2410C] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#9A3412] cursor-pointer whitespace-nowrap"
+              >
+                <span>Checklist</span>
+                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
           {/* RIGHT COLUMN: REVERSE CALCULATOR OUTPUTS */}
-          <div className="print-clean-card rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 lg:col-span-6">
+          <div
+            id="target-results-card"
+            className="print-clean-card scroll-mt-4 rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 lg:col-span-6"
+          >
             {!targetResult.isFeasible ? (
               <div
                 role="alert"
