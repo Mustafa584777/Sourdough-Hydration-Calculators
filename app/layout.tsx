@@ -1,48 +1,35 @@
-import type { Metadata, Viewport } from 'next';
-import localFont from 'next/font/local';
+import type { Metadata } from 'next';
+import Script from 'next/script';
+import { Fraunces, Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 
-const fraunces = localFont({
-  src: './fonts/fraunces.woff2',
+const fraunces = Fraunces({
+  subsets: ['latin'],
   variable: '--font-fraunces',
   display: 'swap',
-  preload: false,
-  weight: '600 700',
-  adjustFontFallback: 'Times New Roman',
-  fallback: ['Georgia', 'serif'],
+  weight: ['500', '600', '700'],
 });
 
-const plusJakartaSans = localFont({
-  src: './fonts/plus-jakarta-sans.woff2',
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
   variable: '--font-plus-jakarta',
   display: 'swap',
-  preload: true,
-  weight: '400 700',
-  adjustFontFallback: 'Arial',
-  fallback: ['system-ui', 'sans-serif'],
+  weight: ['400', '500', '600', '700'],
 });
 
-const jetbrainsMono = localFont({
-  src: './fonts/jetbrains-mono.woff2',
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
   variable: '--font-jetbrains-mono',
   display: 'swap',
-  preload: false,
-  weight: '500 600',
-  adjustFontFallback: false,
-  fallback: ['ui-monospace', 'monospace'],
+  weight: ['400', '500', '600', '700'],
 });
 
 const SITE_URL = 'https://sourdoughhydrationcalculator.online';
-const PAGE_TITLE = "Sourdough Hydration Calculator – True Baker's Percentage Tool";
+const GTM_ID = 'GTM-T5K3FG6K';
+const CLARITY_ID = 'zxafyx2iyw';
+const PAGE_TITLE = "Sourdough Hydration Calculator Online – True Baker's Percentage Tool";
 const PAGE_DESCRIPTION =
-  "Free Sourdough Hydration Calculator online with starter math. Calculate true dough hydration, baker's percentages, and scale loaves in grams or ounces.";
-
-export const revalidate = 604800;
-
-export const viewport: Viewport = {
-  width: 'device-width',
-  initialScale: 0.6,
-};
+  "Free online sourdough hydration calculator with starter & levain math. Calculate true dough hydration, baker's percentages, flour blends, and scale recipes in grams or ounces.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -58,7 +45,7 @@ export const metadata: Metadata = {
     'recipe scaler sourdough',
   ],
   alternates: {
-    canonical: './',
+    canonical: SITE_URL,
   },
   openGraph: {
     title: PAGE_TITLE,
@@ -85,14 +72,39 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       lang="en"
       className={`${fraunces.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
     >
-      <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());(function(){var l=false;function loadGTM(){if(l)return;l=true;window.dataLayer.push({'gtm.start':Date.now(),event:'gtm.js'});var s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtm.js?id=GTM-T5K3FG6K';document.head.appendChild(s);}['pointerdown','keydown','scroll','touchstart','mousemove'].forEach(function(e){window.addEventListener(e,loadGTM,{once:true,passive:true});});window.addEventListener('load',function(){setTimeout(loadGTM,10000);});})();`,
-          }}
-        />
-      </head>
-      <body className="min-h-screen bg-[#FAF8F5] text-[#1C1917] antialiased selection:bg-[#C2410C]/15 selection:text-[#9A3412]" suppressHydrationWarning>
+      <body
+        className="min-h-screen bg-[#FAF8F5] text-[#1C1917] antialiased selection:bg-[#C2410C]/15 selection:text-[#9A3412]"
+        suppressHydrationWarning
+      >
+        <noscript>
+          <iframe
+            src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+            height="0"
+            width="0"
+            className="hidden invisible"
+            title="Google Tag Manager"
+          />
+        </noscript>
+
+        <Script id="google-tag-manager" strategy="afterInteractive">
+          {`window.dataLayer = window.dataLayer || [];
+window.gtag = window.gtag || function(){window.dataLayer.push(arguments);};
+window.gtag('js', new Date());
+(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','${GTM_ID}');`}
+        </Script>
+
+        <Script id="microsoft-clarity" strategy="afterInteractive">
+          {`(function(c,l,a,r,i,t,y){
+c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+})(window, document, "clarity", "script", "${CLARITY_ID}");`}
+        </Script>
+
         {children}
       </body>
     </html>

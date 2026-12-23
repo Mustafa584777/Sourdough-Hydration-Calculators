@@ -1,14 +1,12 @@
-import { FAQ_ITEMS, HYDRATION_CHART_ROWS } from '@/lib/editorial-data';
-import { BAKING_GUIDE_ITEMS } from '@/lib/baking-guides-data';
+import { FAQ_ITEMS, HYDRATION_CHART_ROWS } from '@/lib/sourdough-math';
 import { FaqAccordion } from '@/components/FaqAccordion';
-import { CollapsibleGuides } from '@/components/CollapsibleGuides';
 import { PresetLoaderButton } from '@/components/PresetLoaderButton';
 
 export function EditorialSections() {
   return (
     <div className="no-print border-t border-stone-200/90 bg-white">
       <div className="mx-auto max-w-6xl space-y-16 px-4 py-14 sm:px-6 sm:py-16">
-        {/* 1. Water-to-Flour Reference Table (55% to 90%+) */}
+        {/* 1. Sourdough Hydration Chart (55% to 90%) */}
         <section id="hydration-chart" aria-labelledby="hydration-chart-heading">
           <div className="max-w-2xl">
             <p className="text-xs font-semibold uppercase tracking-widest text-stone-500">
@@ -18,45 +16,16 @@ export function EditorialSections() {
               id="hydration-chart-heading"
               className="mt-2 font-serif text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl [text-wrap:balance]"
             >
-              Bread Hydration Levels by Style (55% to 90%+)
+              Sourdough Hydration Chart (55% to 90%+)
             </h2>
             <p className="mt-2.5 text-sm leading-relaxed text-stone-600 sm:text-base">
-              Hydration shapes everything from dough extensibility to oven spring and crumb
-              openness. Match your target water-to-flour percentage to the bread style you
-              want to bake, or load a preset directly into the calculator.
+              Hydration shapes everything from dough extensibility to oven spring and
+              crumb openness. Use this chart to match your target hydration to the bread
+              style you want to bake.
             </p>
           </div>
 
-          {/* Mobile Card List */}
-          <div className="mt-6 space-y-3 md:hidden">
-            {HYDRATION_CHART_ROWS.map((row) => (
-              <div
-                key={row.range}
-                className="rounded-xl border border-stone-200 bg-white p-4 space-y-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-sm font-semibold text-[#C2410C] tabular-nums">
-                    {row.range}
-                  </span>
-                  <span className="text-xs font-semibold text-stone-600">
-                    Difficulty: {row.difficulty}
-                  </span>
-                </div>
-                <p className="text-sm font-semibold text-[#1C1917]">{row.breadStyle}</p>
-                <p className="text-xs leading-relaxed text-stone-600">
-                  {row.crumbAndCrust}
-                </p>
-                {row.presetId && (
-                  <div className="pt-1">
-                    <PresetLoaderButton presetId={row.presetId} />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-
-          {/* Desktop Table */}
-          <div className="mt-6 hidden overflow-x-auto rounded-2xl border border-stone-200 md:block">
+          <div className="mt-6 overflow-x-auto rounded-2xl border border-stone-200">
             <table className="w-full min-w-[640px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-stone-200 bg-[#FAF8F5] text-xs font-semibold uppercase tracking-wider text-stone-500">
@@ -206,35 +175,12 @@ export function EditorialSections() {
           </div>
         </section>
 
-        {/* 3. Collapsible Baking Guides (Deduplicated & Reordered Topics, Full SSR HTML) */}
-        <section id="baking-guides" aria-labelledby="baking-guides-heading">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-widest text-stone-500">
-              03 · Baking Knowledge Base
-            </p>
-            <h2
-              id="baking-guides-heading"
-              className="mt-2 font-serif text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl [text-wrap:balance]"
-            >
-              Sourdough Fermentation, Preferments &amp; Conversion Guides
-            </h2>
-            <p className="mt-2.5 text-sm leading-relaxed text-stone-600 sm:text-base">
-              Expand any topic below to explore enriched dough liquid adjustments, stiff
-              levain conversions, preferment styles, and cup-to-gram charts.
-            </p>
-          </div>
-
-          <div className="mt-6">
-            <CollapsibleGuides items={BAKING_GUIDE_ITEMS} />
-          </div>
-        </section>
-
-        {/* 4. Frequently Asked Questions */}
+        {/* 3. Frequently Asked Questions */}
         <section id="faq" aria-labelledby="faq-heading">
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
             <div className="lg:col-span-4">
               <p className="text-xs font-semibold uppercase tracking-widest text-stone-500">
-                04 · Common Questions
+                03 · Common Questions
               </p>
               <h2
                 id="faq-heading"
@@ -243,8 +189,8 @@ export function EditorialSections() {
                 Frequently Asked Questions
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-stone-600">
-                Complete baker&apos;s math, starter feeding schedule, and hydration level
-                answers—from 60% bagel dough to 80% open-crumb loaves.
+                Essential baker&apos;s math answers covering starter inoculation, stiff
+                levains, and whole-grain water absorption.
               </p>
             </div>
 

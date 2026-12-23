@@ -1,68 +1,27 @@
-import path from 'path';
-import type { NextConfig } from 'next';
-
-const SEVEN_DAYS_SECONDS = 60 * 60 * 24 * 7; // 604800 seconds (7 days)
-const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365; // 31536000 seconds (1 year)
+import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  compress: true,
-  poweredByHeader: false,
   eslint: {
     ignoreDuringBuilds: true,
   },
   typescript: {
     ignoreBuildErrors: false,
   },
-  experimental: {
-    inlineCss: true,
-    optimizePackageImports: ['lucide-react'],
-  },
+  // Allow access to remote image placeholder.
   images: {
-    unoptimized: true,
-  },
-  output: 'standalone',
-  outputFileTracingExcludes: {
-    '*': [
-      'public/assets/**/*',
-      '.git/**/*',
-      '.open-next/**/*',
-      '.wrangler/**/*',
+    remotePatterns: [
+      {
+        protocol: 'https',
+        hostname: 'picsum.photos',
+        port: '',
+        pathname: '/**', // This allows any path under the hostname
+      },
     ],
   },
-  async headers() {
-    return [
-      {
-        source: '/(logo\\.png|favicon\\.ico)',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: `public, max-age=${ONE_YEAR_SECONDS}, s-maxage=${ONE_YEAR_SECONDS}, immutable`,
-          },
-        ],
-      },
-      {
-        source: '/((?!_next/|api/|logo\\.png|favicon\\.ico).*)',
-        headers: [
-          {
-            key: 'Cache-Control',
-            value: `public, max-age=${SEVEN_DAYS_SECONDS}, s-maxage=${SEVEN_DAYS_SECONDS}, stale-while-revalidate=86400`,
-          },
-        ],
-      },
-    ];
-  },
-  webpack: (config, { dev, isServer, webpack }) => {
-    // Replace Next.js built-in legacy ES2019 polyfills on client builds targeting modern browsers (ES2022+)
-    if (!isServer) {
-      config.plugins.push(
-        new webpack.NormalModuleReplacementPlugin(
-          /build[\\/]polyfills[\\/]polyfill-module(\.js)?$/,
-          path.resolve(process.cwd(), 'lib/empty-polyfill.js')
-        )
-      );
-    }
-
+  output: 'standalone',
+  transpilePackages: ['motion'],
+  webpack: (config, {dev}) => {
     // HMR is disabled in AI Studio via DISABLE_HMR env var.
     // Do not modify—file watching is disabled to prevent flickering during agent edits.
     if (dev && process.env.DISABLE_HMR === 'true') {

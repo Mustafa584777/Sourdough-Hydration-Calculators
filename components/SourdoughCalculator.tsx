@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -30,13 +30,9 @@ import {
   getHydrationTier,
   gramsToDisplayValue,
 } from '@/lib/sourdough-math';
-import dynamic from 'next/dynamic';
 import { DoughConsistencyMeter } from '@/components/DoughConsistencyMeter';
-
-const ShareCardModal = dynamic(
-  () => import('@/components/ShareCardModal').then((mod) => mod.ShareCardModal),
-  { ssr: false }
-);
+import { ShareCardModal } from '@/components/ShareCardModal';
+import { trackEvent } from '@/lib/analytics';
 
 interface NumericUnitInputProps {
   id: string;
@@ -110,11 +106,7 @@ const DEFAULT_TARGET_STATE: TargetModeState = {
   saltPercent: 2,
 };
 
-interface SourdoughCalculatorProps {
-  heroIntro?: React.ReactNode;
-}
-
-export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
+export function SourdoughCalculator() {
   const [mode, setMode] = useState<CalculatorMode>('forward');
   const [unit, setUnit] = useState<Unit>('g');
   const [activePresetId, setActivePresetId] = useState<string | null>('classic-tartine');
@@ -124,6 +116,7 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
   const [shareOpen, setShareOpen] = useState(false);
   const [scaleFocused, setScaleFocused] = useState(false);
   const [customScaleDraft, setCustomScaleDraft] = useState<string>('1');
+  const hasInteractedRef = useRef(false);
 
   const result = useMemo(() => calculateSourdough(recipe), [recipe]);
   const targetResult = useMemo(() => calculateTargetHydration(targetState), [targetState]);
@@ -148,6 +141,7 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
     if (!preset) return;
     setRecipe(structuredClone(preset.state));
     setActivePresetId(preset.id);
+    trackEvent('preset_loaded', { preset_id: preset.id });
   };
 
   const handleReset = () => {
@@ -209,6 +203,10 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
       const text = formatRecipeClipboardText(recipe, result, unit);
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      trackEvent('recipe_copied', {
+        hydration_pct: Number(result.trueHydrationPct.toFixed(1)),
+        unit,
+      });
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Clipboard API unavailable
@@ -248,38 +246,41 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
       id="calculator"
       aria-label="Interactive Sourdough Hydration Calculator"
       className="mx-auto max-w-6xl px-4 pt-6 pb-12 sm:px-6 sm:pt-8"
+      onChangeCapture={() => {
+        if (!hasInteractedRef.current) {
+          hasInteractedRef.current = true;
+          trackEvent('calculator_used', { mode });
+        }
+      }}
     >
       {/* Compact Editorial Headline & Mode Controls */}
       <div className="no-print mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        {heroIntro ?? (
-          <div className="max-w-2xl">
-            <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#1C1917] sm:text-4xl [text-wrap:balance]">
-              Sourdough Hydration Calculator
-            </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-stone-600 sm:text-base">
-              Use this free{' '}
-              <strong className="font-semibold text-[#1C1917]">
-                Sourdough Hydration Calculator
-              </strong>{' '}
-              to calculate true dough hydration, baker&apos;s percentages, and starter flour-water
-              ratios in real time.
-            </p>
-          </div>
-        )}
+        <div className="max-w-2xl">
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#1C1917] sm:text-4xl [text-wrap:balance]">
+            Sourdough Hydration Calculator
+          </h1>
+          <p className="mt-1.5 text-sm leading-relaxed text-stone-600 sm:text-base">
+            Calculate true dough hydration, baker&apos;s percentages, and starter flour-water
+            ratios in real time.
+          </p>
+        </div>
 
         {/* Unit & Mode Segmented Controls */}
-        <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div
             role="tablist"
             aria-label="Calculator mode"
-            className="flex w-full rounded-lg border border-stone-200 bg-stone-100/90 p-1 sm:inline-flex sm:w-auto"
+            className="inline-flex rounded-lg border border-stone-200 bg-stone-100/90 p-1"
           >
             <button
               type="button"
               role="tab"
               aria-selected={mode === 'forward'}
-              onClick={() => setMode('forward')}
-              className={`h-10 flex-1 rounded-md px-2.5 text-center text-xs font-semibold transition-colors whitespace-nowrap sm:h-9 sm:flex-none sm:px-3.5 shrink-0 cursor-pointer ${
+              onClick={() => {
+                setMode('forward');
+                trackEvent('mode_switched', { mode: 'forward' });
+              }}
+              className={`h-9 rounded-md px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 mode === 'forward'
                   ? 'bg-white text-[#1C1917] shadow-xs'
                   : 'text-stone-600 hover:text-[#1C1917]'
@@ -291,8 +292,11 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
               type="button"
               role="tab"
               aria-selected={mode === 'target'}
-              onClick={() => setMode('target')}
-              className={`h-10 flex-1 rounded-md px-2.5 text-center text-xs font-semibold transition-colors whitespace-nowrap sm:h-9 sm:flex-none sm:px-3.5 shrink-0 cursor-pointer ${
+              onClick={() => {
+                setMode('target');
+                trackEvent('mode_switched', { mode: 'target' });
+              }}
+              className={`h-9 rounded-md px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 mode === 'target'
                   ? 'bg-white text-[#1C1917] shadow-xs'
                   : 'text-stone-600 hover:text-[#1C1917]'
@@ -305,13 +309,16 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
           <div
             role="group"
             aria-label="Measurement unit"
-            className="flex w-full rounded-lg border border-stone-200 bg-stone-100/90 p-1 sm:inline-flex sm:w-auto"
+            className="inline-flex rounded-lg border border-stone-200 bg-stone-100/90 p-1"
           >
             <button
               type="button"
-              onClick={() => setUnit('g')}
+              onClick={() => {
+                setUnit('g');
+                trackEvent('unit_switched', { unit: 'g' });
+              }}
               aria-pressed={unit === 'g'}
-              className={`h-10 flex-1 rounded-md px-3 text-center text-xs font-semibold transition-colors whitespace-nowrap sm:h-9 sm:flex-none shrink-0 cursor-pointer ${
+              className={`h-9 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 unit === 'g'
                   ? 'bg-[#1C1917] text-white'
                   : 'text-stone-600 hover:text-[#1C1917]'
@@ -321,9 +328,12 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
             </button>
             <button
               type="button"
-              onClick={() => setUnit('oz')}
+              onClick={() => {
+                setUnit('oz');
+                trackEvent('unit_switched', { unit: 'oz' });
+              }}
               aria-pressed={unit === 'oz'}
-              className={`h-10 flex-1 rounded-md px-3 text-center text-xs font-semibold transition-colors whitespace-nowrap sm:h-9 sm:flex-none shrink-0 cursor-pointer ${
+              className={`h-9 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 unit === 'oz'
                   ? 'bg-[#1C1917] text-white'
                   : 'text-stone-600 hover:text-[#1C1917]'
@@ -349,7 +359,7 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
         <>
           {/* Quick Recipe Presets (1-Click Load) */}
           <div className="no-print mb-5">
-            <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-stone-500">
                 Presets:
               </span>
@@ -360,7 +370,7 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
                     key={preset.id}
                     type="button"
                     onClick={() => handleLoadPreset(preset.id)}
-                    className={`inline-flex min-h-[42px] w-full items-center justify-between gap-1.5 rounded-lg border px-3.5 py-2 text-left text-xs font-medium transition-colors sm:h-10 sm:w-auto sm:justify-start sm:whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`inline-flex h-10 items-center gap-1.5 rounded-lg border px-3.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                       isActive
                         ? 'border-[#C2410C] bg-[#C2410C]/8 text-[#9A3412] font-semibold'
                         : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50'
@@ -368,7 +378,7 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
                     title={preset.description}
                   >
                     <span>{preset.name}</span>
-                    <span className="font-mono text-[11px] opacity-80 tabular-nums shrink-0">
+                    <span className="font-mono text-[11px] opacity-80 tabular-nums">
                       ({preset.hydrationLabel})
                     </span>
                   </button>
@@ -421,7 +431,7 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
                     return (
                       <div
                         key={flour.id}
-                        className="flex flex-col gap-2 sm:flex-row sm:items-center sm:flex-nowrap"
+                        className="flex flex-wrap items-center gap-2 sm:flex-nowrap"
                       >
                         <div className="min-w-0 flex-1">
                           <label htmlFor={`flour-name-${flour.id}`} className="sr-only">
@@ -452,30 +462,28 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
                           </select>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <div className="flex-1 sm:w-36 sm:flex-none">
-                            <NumericUnitInput
-                              id={`flour-weight-${flour.id}`}
-                              grams={scaledGrams}
-                              unit={unit}
-                              ariaLabel={`${flour.name} weight`}
-                              onChangeGrams={(val) =>
-                                handleUpdateFlourWeight(flour.id, val)
-                              }
-                            />
-                          </div>
-
-                          {recipe.flours.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveFlour(flour.id)}
-                              aria-label={`Remove ${flour.name}`}
-                              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-stone-200 text-stone-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 cursor-pointer"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                          )}
+                        <div className="w-32 shrink-0 sm:w-36">
+                          <NumericUnitInput
+                            id={`flour-weight-${flour.id}`}
+                            grams={scaledGrams}
+                            unit={unit}
+                            ariaLabel={`${flour.name} weight`}
+                            onChangeGrams={(val) =>
+                              handleUpdateFlourWeight(flour.id, val)
+                            }
+                          />
                         </div>
+
+                        {recipe.flours.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFlour(flour.id)}
+                            aria-label={`Remove ${flour.name}`}
+                            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-stone-200 text-stone-500 hover:border-red-200 hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        )}
                       </div>
                     );
                   })}
@@ -848,7 +856,7 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
                 </div>
 
                 {/* Secondary KPI Trio */}
-                <div className="grid w-full grid-cols-3 gap-3 text-left sm:w-auto sm:gap-6 sm:text-right">
+                <div className="grid grid-cols-3 gap-4 text-right sm:gap-6">
                   <div>
                     <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
                       Inoculation
@@ -1024,11 +1032,11 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
               </div>
 
               {/* Action Bar */}
-              <div className="no-print grid grid-cols-2 gap-2.5 border-t border-stone-200/80 pt-4 sm:flex sm:flex-wrap sm:items-center">
+              <div className="no-print flex flex-wrap items-center gap-2.5 border-t border-stone-200/80 pt-4">
                 <button
                   type="button"
                   onClick={handleCopyRecipe}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#C2410C] px-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C] sm:px-4 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#C2410C] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C] whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {copied ? (
                     <>
@@ -1045,17 +1053,25 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
 
                 <button
                   type="button"
-                  onClick={() => setShareOpen(true)}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 text-sm font-medium text-[#1C1917] transition-colors hover:bg-stone-50 sm:px-4 whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={() => {
+                    setShareOpen(true);
+                    trackEvent('share_card_opened', {
+                      hydration_pct: Number(result.trueHydrationPct.toFixed(1)),
+                    });
+                  }}
+                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-[#1C1917] transition-colors hover:bg-stone-50 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <ImageIcon className="h-4 w-4 text-[#C2410C]" aria-hidden="true" />
-                  <span>Share Card</span>
+                  <span>Share Card (PNG)</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 text-sm font-medium text-[#1C1917] transition-colors hover:bg-stone-50 sm:px-4 whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={() => {
+                    trackEvent('print_sheet_clicked', { mode: 'forward' });
+                    window.print();
+                  }}
+                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-[#1C1917] transition-colors hover:bg-stone-50 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Printer className="h-4 w-4 text-stone-600" aria-hidden="true" />
                   <span>Print Sheet</span>
@@ -1064,7 +1080,7 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
                 <button
                   type="button"
                   onClick={handleReset}
-                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg border border-stone-200 px-3 text-xs font-semibold text-stone-600 transition-colors hover:bg-stone-100 hover:text-[#1C1917] sm:ml-auto sm:border-transparent whitespace-nowrap shrink-0 cursor-pointer"
+                  className="ml-auto inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-stone-500 transition-colors hover:bg-stone-100 hover:text-[#1C1917] whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Reset</span>
@@ -1316,7 +1332,7 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
                     </div>
                   </div>
 
-                  <div className="grid w-full grid-cols-2 gap-4 text-left sm:w-auto sm:gap-5 sm:text-right">
+                  <div className="grid grid-cols-2 gap-5 text-right">
                     <div>
                       <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
                         Added Flour Needed
@@ -1358,61 +1374,59 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
                   <h3 className="mb-3 text-sm font-semibold text-[#1C1917]">
                     Mixing Bowl Checklist
                   </h3>
-                  <div className="overflow-x-auto">
-                    <table className="w-full border-collapse text-sm">
-                      <thead>
-                        <tr className="border-b border-stone-200 text-left text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                          <th className="py-2 pr-3 font-semibold">Ingredient</th>
-                          <th className="py-2 px-2 text-right font-semibold">Add to Bowl</th>
-                          <th className="py-2 pl-2 text-right font-semibold">Total Incl. Starter</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-stone-100">
-                        <tr>
-                          <td className="py-2.5 pr-3 font-medium text-[#1C1917]">Flour</td>
-                          <td className="py-2.5 px-2 text-right font-mono font-semibold text-[#1C1917] tabular-nums">
-                            {formatWeight(targetResult.addedFlourNeededGrams, unit)}
-                          </td>
-                          <td className="py-2.5 pl-2 text-right font-mono text-stone-600 tabular-nums">
-                            {formatWeight(targetResult.totalFlourGrams, unit)} (100%)
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="py-2.5 pr-3 font-medium text-[#1C1917]">Water</td>
-                          <td className="py-2.5 px-2 text-right font-mono font-semibold text-[#C2410C] tabular-nums">
-                            {formatWeight(targetResult.addedWaterNeededGrams, unit)}
-                          </td>
-                          <td className="py-2.5 pl-2 text-right font-mono text-stone-600 tabular-nums">
-                            {formatWeight(targetResult.targetTotalWaterGrams, unit)} (
-                            {targetState.targetHydrationPct.toFixed(1)}%)
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="py-2.5 pr-3 font-medium text-stone-700">
-                            Starter ({targetState.starterHydrationPct}% hyd.)
-                          </td>
-                          <td className="py-2.5 px-2 text-right font-mono font-medium text-[#1C1917] tabular-nums">
-                            {formatWeight(targetResult.starterGrams, unit)}
-                          </td>
-                          <td className="py-2.5 pl-2 text-right font-mono text-stone-500 tabular-nums">
-                            {formatWeight(targetResult.starterFlourGrams, unit)}F /{' '}
-                            {formatWeight(targetResult.starterWaterGrams, unit)}W
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="py-2.5 pr-3 font-medium text-stone-700">
-                            Salt ({targetState.saltPercent}%)
-                          </td>
-                          <td className="py-2.5 px-2 text-right font-mono font-medium text-[#1C1917] tabular-nums">
-                            {formatWeight(targetResult.saltGrams, unit)}
-                          </td>
-                          <td className="py-2.5 pl-2 text-right font-mono text-stone-600 tabular-nums">
-                            {formatWeight(targetResult.saltGrams, unit)}
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
+                  <table className="w-full border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-stone-200 text-left text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                        <th className="py-2 pr-3 font-semibold">Ingredient</th>
+                        <th className="py-2 px-2 text-right font-semibold">Add to Bowl</th>
+                        <th className="py-2 pl-2 text-right font-semibold">Total Incl. Starter</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-100">
+                      <tr>
+                        <td className="py-2.5 pr-3 font-medium text-[#1C1917]">Flour</td>
+                        <td className="py-2.5 px-2 text-right font-mono font-semibold text-[#1C1917] tabular-nums">
+                          {formatWeight(targetResult.addedFlourNeededGrams, unit)}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-mono text-stone-600 tabular-nums">
+                          {formatWeight(targetResult.totalFlourGrams, unit)} (100%)
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 pr-3 font-medium text-[#1C1917]">Water</td>
+                        <td className="py-2.5 px-2 text-right font-mono font-semibold text-[#C2410C] tabular-nums">
+                          {formatWeight(targetResult.addedWaterNeededGrams, unit)}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-mono text-stone-600 tabular-nums">
+                          {formatWeight(targetResult.targetTotalWaterGrams, unit)} (
+                          {targetState.targetHydrationPct.toFixed(1)}%)
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 pr-3 font-medium text-stone-700">
+                          Starter ({targetState.starterHydrationPct}% hyd.)
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono font-medium text-[#1C1917] tabular-nums">
+                          {formatWeight(targetResult.starterGrams, unit)}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-mono text-stone-500 tabular-nums">
+                          {formatWeight(targetResult.starterFlourGrams, unit)}F /{' '}
+                          {formatWeight(targetResult.starterWaterGrams, unit)}W
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 pr-3 font-medium text-stone-700">
+                          Salt ({targetState.saltPercent}%)
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono font-medium text-[#1C1917] tabular-nums">
+                          {formatWeight(targetResult.saltGrams, unit)}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-mono text-stone-600 tabular-nums">
+                          {formatWeight(targetResult.saltGrams, unit)}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
 
                 <div className="no-print flex flex-wrap items-center gap-3 border-t border-stone-200/80 pt-4">
@@ -1426,7 +1440,10 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={() => {
+                      trackEvent('print_sheet_clicked', { mode: 'target' });
+                      window.print();
+                    }}
                     className="inline-flex h-10 items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-[#1C1917] hover:bg-stone-50 whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Printer className="h-4 w-4 text-stone-600" aria-hidden="true" />
@@ -1439,15 +1456,13 @@ export function SourdoughCalculator({ heroIntro }: SourdoughCalculatorProps) {
         </div>
       )}
 
-      {shareOpen && (
-        <ShareCardModal
-          isOpen={shareOpen}
-          onClose={() => setShareOpen(false)}
-          state={recipe}
-          result={result}
-          unit={unit}
-        />
-      )}
+      <ShareCardModal
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
+        state={recipe}
+        result={result}
+        unit={unit}
+      />
     </section>
   );
 }

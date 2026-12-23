@@ -1,5 +1,6 @@
 'use client';
 
+import { motion, useReducedMotion } from 'motion/react';
 import { Info } from 'lucide-react';
 import { getHydrationTier } from '@/lib/sourdough-math';
 
@@ -20,6 +21,7 @@ export function DoughConsistencyMeter({
   hydrationPct,
   wholeGrainPct,
 }: DoughConsistencyMeterProps) {
+  const prefersReducedMotion = useReducedMotion();
   const tier = getHydrationTier(hydrationPct);
 
   // Map 50% -> 0%, 95% -> 100% cleanly across the 5-segment scale
@@ -65,13 +67,20 @@ export function DoughConsistencyMeter({
           ))}
         </div>
 
-        {/* Indicator Needle (zero-JS CSS transition) */}
-        <div
-          className="pointer-events-none absolute top-0 -ml-2 flex flex-col items-center transition-[left] duration-200 ease-out motion-reduce:transition-none"
+        {/* Indicator Needle */}
+        <motion.div
+          className="pointer-events-none absolute top-0 -ml-2 flex flex-col items-center"
+          initial={false}
+          animate={{ left: `${positionPct}%` }}
+          transition={
+            prefersReducedMotion
+              ? { duration: 0 }
+              : { type: 'spring', stiffness: 320, damping: 28 }
+          }
           style={{ left: `${positionPct}%` }}
         >
           <div className="h-5 w-4 rounded-sm border-2 border-white bg-[#C2410C] shadow-sm" />
-        </div>
+        </motion.div>
 
         {/* Scale Ticks */}
         <div className="mt-2 flex justify-between font-mono text-[11px] text-stone-500 tabular-nums">
