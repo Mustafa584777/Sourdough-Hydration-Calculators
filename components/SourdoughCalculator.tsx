@@ -3,19 +3,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowDown,
   ArrowRight,
   Check,
   Copy,
+  Eraser,
   Image as ImageIcon,
   Link2,
   Plus,
   Printer,
   RotateCcw,
+  SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
 import {
-  CalculatorMode,
   DEFAULT_RECIPE_STATE,
   FLOUR_NAME_OPTIONS,
   GRAMS_PER_OUNCE,
@@ -41,12 +41,15 @@ import { ShareCardModal } from '@/components/ShareCardModal';
 import { SourdoughAdvancedPanel } from '@/components/SourdoughAdvancedPanel';
 import { trackEvent } from '@/lib/analytics';
 
+type ActiveTab = 'simple' | 'target' | 'advanced';
+
 interface NumericUnitInputProps {
   id: string;
   grams: number;
   unit: Unit;
   onChangeGrams: (grams: number) => void;
   ariaLabel?: string;
+  placeholder?: string;
   className?: string;
 }
 
@@ -56,6 +59,7 @@ function NumericUnitInput({
   unit,
   onChangeGrams,
   ariaLabel,
+  placeholder = '0',
   className = '',
 }: NumericUnitInputProps) {
   const [focused, setFocused] = useState(false);
@@ -87,6 +91,7 @@ function NumericUnitInput({
         inputMode="decimal"
         min={0}
         step={unit === 'g' ? '1' : '0.1'}
+        placeholder={placeholder}
         aria-label={ariaLabel}
         value={focused ? draft : formatNumberInput(grams, unit)}
         onFocus={(e) => {
@@ -114,7 +119,7 @@ const DEFAULT_TARGET_STATE: TargetModeState = {
 };
 
 export function SourdoughCalculator() {
-  const [mode, setMode] = useState<CalculatorMode>('forward');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('simple');
   const [unit, setUnit] = useState<Unit>('g');
   const [activePresetId, setActivePresetId] = useState<string | null>('classic-tartine');
   const [recipe, setRecipe] = useState<RecipeState>(DEFAULT_RECIPE_STATE);
@@ -127,7 +132,7 @@ export function SourdoughCalculator() {
   const [scaleMode, setScaleMode] = useState<'multiplier' | 'loaf'>('multiplier');
   const [loafCount, setLoafCount] = useState<number>(2);
   const [targetLoafGrams, setTargetLoafGrams] = useState<number>(900);
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedDrawerOpen, setAdvancedDrawerOpen] = useState(true);
   const [savedFormulas, setSavedFormulas] = useState<SavedFormula[]>([]);
   const hasInteractedRef = useRef(false);
 
@@ -137,6 +142,10 @@ export function SourdoughCalculator() {
     [recipe]
   );
   const targetResult = useMemo(() => calculateTargetHydration(targetState), [targetState]);
+  const simpleTier = useMemo(
+    () => getHydrationTier(result.trueHydrationPct),
+    [result.trueHydrationPct]
+  );
 
   const activeAdvancedCount = useMemo(() => {
     let count = 0;
@@ -158,7 +167,10 @@ export function SourdoughCalculator() {
           setRecipe(decoded.state);
           setActivePresetId(null);
           if (decoded.unit) setUnit(decoded.unit);
-          if (decoded.hasAdvanced) setAdvancedOpen(true);
+          if (decoded.hasAdvanced) {
+            setActiveTab('advanced');
+            setAdvancedDrawerOpen(true);
+          }
         }
       } catch {
         // Ignore malformed URL query
@@ -184,7 +196,7 @@ export function SourdoughCalculator() {
       const customEvent = event as CustomEvent<string>;
       const preset = RECIPE_PRESETS.find((p) => p.id === customEvent.detail);
       if (preset) {
-        setMode('forward');
+        setActiveTab((prev) => (prev === 'target' ? 'simple' : prev));
         setRecipe(structuredClone(preset.state));
         setActivePresetId(preset.id);
       }
@@ -198,13 +210,57 @@ export function SourdoughCalculator() {
     if (!preset) return;
     setRecipe(structuredClone(preset.state));
     setActivePresetId(preset.id);
+    if (activeTab === 'target') {
+      setActiveTab('simple');
+    }
     trackEvent('preset_loaded', { preset_id: preset.id });
+  };
+
+  const handleClear = () => {
+    setActivePresetId(null);
+    setRecipe({
+      flours: [{ id: 'flour-1', name: 'Bread Flour', weightGrams: 0 }],
+      waterGrams: 0,
+      starterGrams: 0,
+      starterHydrationPct: 100,
+      saltMode: 'percent',
+      saltPercent: 2,
+      saltGrams: 0,
+      scaleMultiplier: 1,
+    });
+    trackEvent('calculator_cleared', { tab: activeTab });
   };
 
   const handleReset = () => {
     setRecipe(structuredClone(DEFAULT_RECIPE_STATE));
     setTargetState({ ...DEFAULT_TARGET_STATE });
     setActivePresetId('classic-tartine');
+  };
+
+  const handleSimpleFlourChange = (scaledTotalFlourGrams: number) => {
+    setActivePresetId(null);
+    const m = Math.max(0.1, recipe.scaleMultiplier);
+    const nextBaseTotal = Math.max(0, scaledTotalFlourGrams / m);
+
+    setRecipe((prev) => {
+      const currentBaseTotal = prev.flours.reduce((sum, f) => sum + Math.max(0, f.weightGrams), 0);
+      if (currentBaseTotal <= 0) {
+        return {
+          ...prev,
+          flours: prev.flours.map((f, idx) =>
+            idx === 0 ? { ...f, weightGrams: nextBaseTotal } : { ...f, weightGrams: 0 }
+          ),
+        };
+      }
+      const ratio = nextBaseTotal / currentBaseTotal;
+      return {
+        ...prev,
+        flours: prev.flours.map((f) => ({
+          ...f,
+          weightGrams: Math.round(f.weightGrams * ratio * 10) / 10,
+        })),
+      };
+    });
   };
 
   const handleAddFlour = () => {
@@ -305,7 +361,7 @@ export function SourdoughCalculator() {
   };
 
   const handleLoadSavedFormula = (formula: SavedFormula) => {
-    setMode('forward');
+    setActiveTab('advanced');
     setRecipe(structuredClone(formula.state));
     setActivePresetId(null);
     trackEvent('saved_formula_loaded', { hydration_pct: Number(formula.hydrationPct.toFixed(1)) });
@@ -325,11 +381,14 @@ export function SourdoughCalculator() {
     const baseWeight = baseBatchResult.totalDoughGrams;
     if (baseWeight <= 0) return;
     const totalTarget = Math.max(100, count * perLoafGrams);
-    const nextMultiplier = Math.max(0.1, Math.min(50, Math.round((totalTarget / baseWeight) * 100) / 100));
+    const nextMultiplier = Math.max(
+      0.1,
+      Math.min(50, Math.round((totalTarget / baseWeight) * 100) / 100)
+    );
     setRecipe((prev) => ({ ...prev, scaleMultiplier: nextMultiplier }));
   };
 
-  const handleTransferTargetToForward = () => {
+  const handleTransferTargetToAdvanced = () => {
     if (!targetResult.isFeasible) return;
     setActivePresetId(null);
     setRecipe({
@@ -348,116 +407,125 @@ export function SourdoughCalculator() {
       saltGrams: Math.round(targetResult.saltGrams * 10) / 10,
       scaleMultiplier: 1,
     });
-    setMode('forward');
+    setActiveTab('advanced');
   };
 
   const m = Math.max(0.1, recipe.scaleMultiplier);
+  const maxSimpleFlourGrams = Math.max(1500, Math.round(result.addedFlourGrams * 1.5));
   const maxWaterSliderGrams = Math.max(800, Math.round(result.addedFlourGrams * 1.25));
   const maxStarterSliderGrams = Math.max(400, Math.round(result.addedFlourGrams * 0.6));
-
   const targetTier = getHydrationTier(targetState.targetHydrationPct);
 
   return (
     <section
       id="calculator"
       aria-label="Interactive Sourdough Hydration Calculator"
-      className="mx-auto max-w-6xl px-4 pt-6 pb-12 sm:px-6 sm:pt-8"
+      className="mx-auto max-w-5xl px-4 pt-5 pb-12 sm:px-6 sm:pt-7"
       onChangeCapture={() => {
         if (!hasInteractedRef.current) {
           hasInteractedRef.current = true;
-          trackEvent('calculator_used', { mode });
+          trackEvent('calculator_used', { mode: activeTab });
         }
       }}
     >
-      {/* Compact Editorial Headline & Mode Controls */}
-      <div className="no-print mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div className="max-w-2xl">
-          <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#1C1917] sm:text-4xl [text-wrap:balance]">
-            Sourdough Hydration Calculator
-          </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-stone-600 sm:text-base">
-            Calculate true dough hydration, baker&apos;s percentages, and starter flour-water
-            ratios in real time.
-          </p>
+      {/* Compact Top Control Bar — Tool Starts Immediately Above the Fold */}
+      <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Calculator mode"
+          className="inline-flex rounded-lg border border-stone-200 bg-stone-100/90 p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'simple'}
+            onClick={() => {
+              setActiveTab('simple');
+              trackEvent('mode_switched', { mode: 'simple' });
+            }}
+            className={`h-9 rounded-md px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              activeTab === 'simple'
+                ? 'bg-white text-[#1C1917] shadow-xs'
+                : 'text-stone-600 hover:text-[#1C1917]'
+            }`}
+          >
+            Simple
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'target'}
+            onClick={() => {
+              setActiveTab('target');
+              trackEvent('mode_switched', { mode: 'target' });
+            }}
+            className={`h-9 rounded-md px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              activeTab === 'target'
+                ? 'bg-white text-[#1C1917] shadow-xs'
+                : 'text-stone-600 hover:text-[#1C1917]'
+            }`}
+          >
+            Target %
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'advanced'}
+            onClick={() => {
+              setActiveTab('advanced');
+              trackEvent('mode_switched', { mode: 'advanced' });
+            }}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-md px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              activeTab === 'advanced'
+                ? 'bg-white text-[#1C1917] shadow-xs'
+                : 'text-stone-600 hover:text-[#1C1917]'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-[#C2410C]" aria-hidden="true" />
+            <span>Advanced</span>
+            {activeAdvancedCount > 0 && (
+              <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#C2410C] px-1 font-mono text-[10px] font-bold text-white">
+                {activeAdvancedCount}
+              </span>
+            )}
+          </button>
         </div>
 
-        {/* Unit & Mode Segmented Controls */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div
-            role="tablist"
-            aria-label="Calculator mode"
-            className="inline-flex rounded-lg border border-stone-200 bg-stone-100/90 p-1"
+        <div
+          role="group"
+          aria-label="Measurement unit"
+          className="inline-flex rounded-lg border border-stone-200 bg-stone-100/90 p-1"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setUnit('g');
+              trackEvent('unit_switched', { unit: 'g' });
+            }}
+            aria-pressed={unit === 'g'}
+            className={`h-9 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              unit === 'g'
+                ? 'bg-[#1C1917] text-white'
+                : 'text-stone-600 hover:text-[#1C1917]'
+            }`}
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'forward'}
-              onClick={() => {
-                setMode('forward');
-                trackEvent('mode_switched', { mode: 'forward' });
-              }}
-              className={`h-9 rounded-md px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                mode === 'forward'
-                  ? 'bg-white text-[#1C1917] shadow-xs'
-                  : 'text-stone-600 hover:text-[#1C1917]'
-              }`}
-            >
-              Hydration Calculator
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'target'}
-              onClick={() => {
-                setMode('target');
-                trackEvent('mode_switched', { mode: 'target' });
-              }}
-              className={`h-9 rounded-md px-3.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                mode === 'target'
-                  ? 'bg-white text-[#1C1917] shadow-xs'
-                  : 'text-stone-600 hover:text-[#1C1917]'
-              }`}
-            >
-              Target Hydration Mode
-            </button>
-          </div>
-
-          <div
-            role="group"
-            aria-label="Measurement unit"
-            className="inline-flex rounded-lg border border-stone-200 bg-stone-100/90 p-1"
+            Grams (g)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setUnit('oz');
+              trackEvent('unit_switched', { unit: 'oz' });
+            }}
+            aria-pressed={unit === 'oz'}
+            className={`h-9 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              unit === 'oz'
+                ? 'bg-[#1C1917] text-white'
+                : 'text-stone-600 hover:text-[#1C1917]'
+            }`}
           >
-            <button
-              type="button"
-              onClick={() => {
-                setUnit('g');
-                trackEvent('unit_switched', { unit: 'g' });
-              }}
-              aria-pressed={unit === 'g'}
-              className={`h-9 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                unit === 'g'
-                  ? 'bg-[#1C1917] text-white'
-                  : 'text-stone-600 hover:text-[#1C1917]'
-              }`}
-            >
-              Grams (g)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setUnit('oz');
-                trackEvent('unit_switched', { unit: 'oz' });
-              }}
-              aria-pressed={unit === 'oz'}
-              className={`h-9 rounded-md px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                unit === 'oz'
-                  ? 'bg-[#1C1917] text-white'
-                  : 'text-stone-600 hover:text-[#1C1917]'
-              }`}
-            >
-              Ounces (oz)
-            </button>
-          </div>
+            Ounces (oz)
+          </button>
         </div>
       </div>
 
@@ -471,9 +539,770 @@ export function SourdoughCalculator() {
         </h2>
       </div>
 
-      {mode === 'forward' ? (
+      {/* ===================================================================== */}
+      {/* TAB 1: SIMPLE CALCULATOR (Minimal Competitor-Inspired Default View)   */}
+      {/* ===================================================================== */}
+      {activeTab === 'simple' && (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
+          {/* Mobile Instant Answer Strip (visible right above inputs on phones) */}
+          <div
+            aria-live="polite"
+            className="no-print flex items-center justify-between gap-3 rounded-2xl border border-stone-200/90 bg-white px-5 py-3.5 lg:hidden"
+          >
+            <div>
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-stone-500">
+                True Hydration
+              </span>
+              <span className="font-serif text-3xl font-bold leading-none text-[#C2410C] tabular-nums">
+                {result.trueHydrationPct.toFixed(1)}%
+              </span>
+            </div>
+            <div className="text-right font-mono text-xs text-stone-600 tabular-nums">
+              <div className="font-semibold text-[#1C1917]">{simpleTier.label}</div>
+              <div>
+                {formatWeight(result.totalFlourGrams, unit)} F ·{' '}
+                {formatWeight(result.totalWaterGrams, unit)} W
+              </div>
+            </div>
+          </div>
+
+          {/* LEFT CARD: 4 SIMPLE INPUTS ONLY */}
+          <div className="no-print flex flex-col justify-between rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 lg:col-span-6">
+            <div className="space-y-5">
+              {/* 1. Flour */}
+              <div>
+                <div className="flex items-center justify-between gap-4">
+                  <label
+                    htmlFor="simple-flour-input"
+                    className="text-sm font-semibold text-[#1C1917]"
+                  >
+                    Flour ({unit})
+                  </label>
+                  <div className="w-36 shrink-0">
+                    <NumericUnitInput
+                      id="simple-flour-input"
+                      grams={result.addedFlourGrams}
+                      unit={unit}
+                      ariaLabel="Flour weight"
+                      onChangeGrams={handleSimpleFlourChange}
+                    />
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Flour weight slider"
+                  className="crust-slider mt-3"
+                  min={0}
+                  max={
+                    unit === 'g'
+                      ? maxSimpleFlourGrams
+                      : Math.round((maxSimpleFlourGrams / GRAMS_PER_OUNCE) * 10) / 10
+                  }
+                  step={unit === 'g' ? 10 : 0.5}
+                  value={gramsToDisplayValue(result.addedFlourGrams, unit)}
+                  onChange={(e) => {
+                    const val = Number.parseFloat(e.target.value);
+                    if (!Number.isNaN(val)) {
+                      handleSimpleFlourChange(displayValueToGrams(val, unit));
+                    }
+                  }}
+                />
+              </div>
+
+              {/* 2. Water */}
+              <div>
+                <div className="flex items-center justify-between gap-4">
+                  <label
+                    htmlFor="simple-water-input"
+                    className="text-sm font-semibold text-[#1C1917]"
+                  >
+                    Water ({unit})
+                  </label>
+                  <div className="w-36 shrink-0">
+                    <NumericUnitInput
+                      id="simple-water-input"
+                      grams={result.addedWaterGrams}
+                      unit={unit}
+                      ariaLabel="Water weight"
+                      onChangeGrams={(scaledGrams) => {
+                        setActivePresetId(null);
+                        setRecipe((prev) => ({
+                          ...prev,
+                          waterGrams: scaledGrams / m,
+                        }));
+                      }}
+                    />
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Water weight slider"
+                  className="crust-slider mt-3"
+                  min={0}
+                  max={
+                    unit === 'g'
+                      ? maxWaterSliderGrams
+                      : Math.round((maxWaterSliderGrams / GRAMS_PER_OUNCE) * 10) / 10
+                  }
+                  step={unit === 'g' ? 5 : 0.2}
+                  value={gramsToDisplayValue(result.addedWaterGrams, unit)}
+                  onChange={(e) => {
+                    const val = Number.parseFloat(e.target.value);
+                    if (!Number.isNaN(val)) {
+                      setActivePresetId(null);
+                      const grams = displayValueToGrams(val, unit);
+                      setRecipe((prev) => ({ ...prev, waterGrams: grams / m }));
+                    }
+                  }}
+                />
+              </div>
+
+              {/* 3. Starter */}
+              <div>
+                <div className="flex items-center justify-between gap-4">
+                  <label
+                    htmlFor="simple-starter-input"
+                    className="text-sm font-semibold text-[#1C1917]"
+                  >
+                    Starter ({unit})
+                  </label>
+                  <div className="w-36 shrink-0">
+                    <NumericUnitInput
+                      id="simple-starter-input"
+                      grams={result.starterGrams}
+                      unit={unit}
+                      ariaLabel="Starter weight"
+                      onChangeGrams={(scaledGrams) => {
+                        setActivePresetId(null);
+                        setRecipe((prev) => ({
+                          ...prev,
+                          starterGrams: scaledGrams / m,
+                        }));
+                      }}
+                    />
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  aria-label="Starter weight slider"
+                  className="crust-slider mt-3"
+                  min={0}
+                  max={
+                    unit === 'g'
+                      ? maxStarterSliderGrams
+                      : Math.round((maxStarterSliderGrams / GRAMS_PER_OUNCE) * 10) / 10
+                  }
+                  step={unit === 'g' ? 5 : 0.2}
+                  value={gramsToDisplayValue(result.starterGrams, unit)}
+                  onChange={(e) => {
+                    const val = Number.parseFloat(e.target.value);
+                    if (!Number.isNaN(val)) {
+                      setActivePresetId(null);
+                      const grams = displayValueToGrams(val, unit);
+                      setRecipe((prev) => ({ ...prev, starterGrams: grams / m }));
+                    }
+                  }}
+                />
+              </div>
+
+              {/* 4. Starter Hydration % */}
+              <div className="flex items-center justify-between gap-4 border-t border-stone-200/70 pt-4">
+                <div>
+                  <label
+                    htmlFor="simple-starter-hydration"
+                    className="text-sm font-semibold text-[#1C1917]"
+                  >
+                    Starter Hydration
+                  </label>
+                  <p className="text-xs text-stone-500">Default 100% (1:1 flour &amp; water)</p>
+                </div>
+                <div className="relative w-28 shrink-0">
+                  <input
+                    id="simple-starter-hydration"
+                    type="number"
+                    inputMode="decimal"
+                    min={10}
+                    max={300}
+                    step={5}
+                    value={recipe.starterHydrationPct}
+                    onChange={(e) => {
+                      const v = Number.parseFloat(e.target.value);
+                      setActivePresetId(null);
+                      setRecipe((prev) => ({
+                        ...prev,
+                        starterHydrationPct: Number.isNaN(v) ? 0 : Math.max(0, v),
+                      }));
+                    }}
+                    className="h-10 w-full rounded-lg border border-stone-300 bg-white pr-7 pl-3 font-mono text-sm font-medium text-[#1C1917] tabular-nums focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20"
+                  />
+                  <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 font-mono text-xs text-stone-400">
+                    %
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Controls: Clear, Reset & Jump to Advanced */}
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200/80 pt-4">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-3 text-xs font-semibold text-stone-700 transition-colors hover:bg-stone-100 cursor-pointer"
+                >
+                  <Eraser className="h-3.5 w-3.5 text-stone-500" aria-hidden="true" />
+                  <span>Clear</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-stone-500 transition-colors hover:bg-stone-100 hover:text-[#1C1917] cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('advanced');
+                  trackEvent('mode_switched', { mode: 'advanced', from: 'simple_cta' });
+                }}
+                className="inline-flex h-9 items-center gap-1 text-xs font-semibold text-[#C2410C] hover:underline underline-offset-4 cursor-pointer"
+              >
+                <span>More options (Flours, Salt, Scaling)</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {/* RIGHT CARD: CLEAN TOTALS SUMMARY */}
+          <div className="print-clean-card flex flex-col justify-between rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 lg:col-span-6">
+            <div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-stone-200/80 pb-4">
+                <div>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                    True Hydration
+                  </span>
+                  <div className="mt-1 font-serif text-5xl font-bold tracking-tight text-[#C2410C] sm:text-6xl tabular-nums">
+                    {result.trueHydrationPct.toFixed(1)}%
+                  </div>
+                </div>
+                <span
+                  className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${simpleTier.accentBg} ${simpleTier.accentText} ${simpleTier.accentBorder}`}
+                >
+                  {simpleTier.label}
+                </span>
+              </div>
+
+              <dl className="mt-4 divide-y divide-stone-100 text-sm">
+                <div className="flex items-baseline justify-between py-2.5">
+                  <dt className="text-stone-600">
+                    Total Flour{' '}
+                    <span className="text-xs text-stone-400">
+                      ({formatWeight(result.addedFlourGrams, unit)} +{' '}
+                      {formatWeight(result.starterFlourGrams, unit)} starter)
+                    </span>
+                  </dt>
+                  <dd className="font-mono font-semibold text-[#1C1917] tabular-nums">
+                    {formatWeight(result.totalFlourGrams, unit)}
+                  </dd>
+                </div>
+
+                <div className="flex items-baseline justify-between py-2.5">
+                  <dt className="text-stone-600">
+                    Total Water{' '}
+                    <span className="text-xs text-stone-400">
+                      ({formatWeight(result.addedWaterGrams, unit)} +{' '}
+                      {formatWeight(result.starterWaterGrams + result.enrichedWaterGrams, unit)})
+                    </span>
+                  </dt>
+                  <dd className="font-mono font-semibold text-[#C2410C] tabular-nums">
+                    {formatWeight(result.totalWaterGrams, unit)}
+                  </dd>
+                </div>
+
+                <div className="flex items-baseline justify-between py-2.5">
+                  <dt className="text-stone-600">
+                    Starter{' '}
+                    <span className="text-xs text-stone-400">
+                      ({result.inoculationPct.toFixed(1)}% inoculation)
+                    </span>
+                  </dt>
+                  <dd className="font-mono font-medium text-[#1C1917] tabular-nums">
+                    {formatWeight(result.starterGrams, unit)}
+                  </dd>
+                </div>
+
+                <div className="flex items-baseline justify-between py-2.5">
+                  <dt className="text-stone-600">
+                    Recommended Salt{' '}
+                    <span className="text-xs text-stone-400">
+                      ({result.saltPercentOfTotalFlour.toFixed(1)}%)
+                    </span>
+                  </dt>
+                  <dd className="font-mono font-medium text-[#1C1917] tabular-nums">
+                    {formatWeight(result.saltGrams, unit)}
+                  </dd>
+                </div>
+
+                <div className="flex items-baseline justify-between pt-3 font-semibold text-[#1C1917]">
+                  <dt>Total Dough Weight</dt>
+                  <dd className="font-mono text-base tabular-nums">
+                    {formatWeight(result.totalDoughGrams, unit)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            {/* Minimal Actions */}
+            <div className="no-print mt-6 flex flex-wrap items-center gap-2 border-t border-stone-200/80 pt-4">
+              <button
+                type="button"
+                onClick={handleCopyRecipe}
+                className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#C2410C] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] cursor-pointer whitespace-nowrap"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" aria-hidden="true" />
+                    <span>Copy Totals</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyShareLink}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 text-sm font-medium text-[#1C1917] transition-colors hover:bg-stone-50 cursor-pointer whitespace-nowrap"
+              >
+                {linkCopied ? (
+                  <>
+                    <Check className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                    <span>Link Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="h-4 w-4 text-[#C2410C]" aria-hidden="true" />
+                    <span>Share Link</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  trackEvent('print_sheet_clicked', { mode: 'simple' });
+                  window.print();
+                }}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 text-sm font-medium text-[#1C1917] transition-colors hover:bg-stone-50 cursor-pointer whitespace-nowrap"
+              >
+                <Printer className="h-4 w-4 text-stone-600" aria-hidden="true" />
+                <span>Print</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 2: TARGET HYDRATION MODE (Reverse Calculator)                     */}
+      {/* ===================================================================== */}
+      {activeTab === 'target' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+          {/* Mobile Instant Answer Strip */}
+          <div
+            aria-live="polite"
+            className="no-print flex items-center justify-between gap-3 rounded-2xl border border-stone-200/90 bg-white px-5 py-3.5 lg:hidden"
+          >
+            <div>
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-stone-500">
+                {targetResult.isFeasible ? 'Added Water Needed' : 'Adjust Inputs'}
+              </span>
+              <span className="font-serif text-3xl font-bold leading-none text-[#C2410C] tabular-nums">
+                {targetResult.isFeasible
+                  ? formatWeight(targetResult.addedWaterNeededGrams, unit)
+                  : 'Not reachable'}
+              </span>
+            </div>
+            {targetResult.isFeasible && (
+              <div className="text-right font-mono text-xs text-stone-600 tabular-nums">
+                <div className="font-semibold text-[#1C1917]">
+                  +{formatWeight(targetResult.addedFlourNeededGrams, unit)} Flour
+                </div>
+                <div>{targetState.targetHydrationPct.toFixed(1)}% Target</div>
+              </div>
+            )}
+          </div>
+
+          <div className="no-print rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 lg:col-span-6">
+            <h2 className="font-serif text-xl font-semibold text-[#1C1917]">
+              Target Hydration Mode
+            </h2>
+            <p className="mt-1 text-sm text-stone-600">
+              Enter your total flour goal, starter weight, and desired hydration % to get
+              exact bowl weights.
+            </p>
+
+            <div className="mt-5 space-y-5">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <label
+                    htmlFor="target-total-flour"
+                    className="text-sm font-semibold text-[#1C1917]"
+                  >
+                    Total Flour Target
+                  </label>
+                  <p className="text-xs text-stone-500">Includes flour inside starter</p>
+                </div>
+                <div className="w-36 shrink-0">
+                  <NumericUnitInput
+                    id="target-total-flour"
+                    grams={targetState.totalFlourGrams}
+                    unit={unit}
+                    ariaLabel="Target total flour weight"
+                    onChangeGrams={(g) =>
+                      setTargetState((prev) => ({ ...prev, totalFlourGrams: g }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="border-t border-stone-200/80" />
+
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <label
+                    htmlFor="target-starter-weight"
+                    className="text-sm font-semibold text-[#1C1917]"
+                  >
+                    Starter Weight
+                  </label>
+                  <p className="text-xs text-stone-500 tabular-nums">
+                    Inoculation: {targetResult.inoculationPct.toFixed(1)}%
+                  </p>
+                </div>
+                <div className="w-36 shrink-0">
+                  <NumericUnitInput
+                    id="target-starter-weight"
+                    grams={targetState.starterGrams}
+                    unit={unit}
+                    ariaLabel="Target mode starter weight"
+                    onChangeGrams={(g) =>
+                      setTargetState((prev) => ({ ...prev, starterGrams: g }))
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <label
+                  htmlFor="target-starter-hydration"
+                  className="text-sm font-medium text-stone-700"
+                >
+                  Starter Hydration %
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[50, 100, 125].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() =>
+                        setTargetState((prev) => ({
+                          ...prev,
+                          starterHydrationPct: pct,
+                        }))
+                      }
+                      className={`h-9 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                        targetState.starterHydrationPct === pct
+                          ? 'border-[#C2410C] bg-[#C2410C]/10 text-[#9A3412] font-semibold'
+                          : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
+                      }`}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                  <div className="relative w-24 shrink-0">
+                    <input
+                      id="target-starter-hydration"
+                      type="number"
+                      min={10}
+                      max={300}
+                      step={5}
+                      value={targetState.starterHydrationPct}
+                      onChange={(e) => {
+                        const v = Number.parseFloat(e.target.value);
+                        setTargetState((prev) => ({
+                          ...prev,
+                          starterHydrationPct: Number.isNaN(v) ? 0 : Math.max(0, v),
+                        }));
+                      }}
+                      className="h-9 w-full rounded-md border border-stone-300 bg-white pr-6 pl-2.5 font-mono text-xs font-semibold text-[#1C1917] tabular-nums focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20"
+                    />
+                    <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 font-mono text-xs text-stone-400">
+                      %
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-stone-200/80" />
+
+              <div>
+                <div className="flex items-center justify-between gap-4">
+                  <label
+                    htmlFor="desired-hydration-input"
+                    className="text-sm font-semibold text-[#1C1917]"
+                  >
+                    Desired Target Hydration %
+                  </label>
+                  <div className="relative w-28 shrink-0">
+                    <input
+                      id="desired-hydration-input"
+                      type="number"
+                      inputMode="decimal"
+                      min={45}
+                      max={110}
+                      step={0.5}
+                      value={targetState.targetHydrationPct}
+                      onChange={(e) => {
+                        const v = Number.parseFloat(e.target.value);
+                        setTargetState((prev) => ({
+                          ...prev,
+                          targetHydrationPct: Number.isNaN(v) ? 0 : Math.max(0, v),
+                        }));
+                      }}
+                      className="h-10 w-full rounded-lg border border-stone-300 bg-white pr-7 pl-3 font-mono text-sm font-semibold text-[#1C1917] tabular-nums focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20"
+                    />
+                    <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-mono text-xs text-stone-400">
+                      %
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <input
+                    type="range"
+                    aria-label="Target hydration percentage slider"
+                    className="crust-slider"
+                    min={50}
+                    max={95}
+                    step={0.5}
+                    value={Math.min(95, Math.max(50, targetState.targetHydrationPct))}
+                    onChange={(e) => {
+                      const v = Number.parseFloat(e.target.value);
+                      if (!Number.isNaN(v)) {
+                        setTargetState((prev) => ({ ...prev, targetHydrationPct: v }));
+                      }
+                    }}
+                  />
+                  <div className="mt-1 flex justify-between font-mono text-[11px] text-stone-400 tabular-nums">
+                    <span>50% Bagel</span>
+                    <span>70% Country</span>
+                    <span>78% Tartine</span>
+                    <span>95% Pan</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="border-t border-stone-200/80" />
+
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <label
+                    htmlFor="target-salt-pct"
+                    className="text-sm font-semibold text-[#1C1917]"
+                  >
+                    Salt Percentage
+                  </label>
+                  <p className="text-xs text-stone-500">Standard artisan dough uses 2%</p>
+                </div>
+                <div className="relative w-24 shrink-0">
+                  <input
+                    id="target-salt-pct"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={6}
+                    step={0.1}
+                    value={targetState.saltPercent}
+                    onChange={(e) => {
+                      const v = Number.parseFloat(e.target.value);
+                      setTargetState((prev) => ({
+                        ...prev,
+                        saltPercent: Number.isNaN(v) ? 0 : Math.max(0, v),
+                      }));
+                    }}
+                    className="h-10 w-full rounded-lg border border-stone-300 bg-white pr-7 pl-3 font-mono text-sm font-medium text-[#1C1917] tabular-nums focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20"
+                  />
+                  <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-mono text-xs text-stone-400">
+                    %
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div
+            id="target-results-card"
+            className="print-clean-card scroll-mt-4 rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 lg:col-span-6"
+          >
+            {!targetResult.isFeasible ? (
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-900"
+              >
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-700" aria-hidden="true" />
+                <div>
+                  <h3 className="text-sm font-semibold">Target Hydration Not Reachable</h3>
+                  <p className="mt-1 text-sm leading-relaxed">
+                    {targetResult.infeasibilityReason}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200/80 pb-5">
+                  <div>
+                    <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                      Exact Added Water Needed
+                    </span>
+                    <div className="mt-1 font-serif text-5xl font-bold tracking-tight text-[#C2410C] sm:text-6xl tabular-nums">
+                      {formatWeight(targetResult.addedWaterNeededGrams, unit)}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-5 text-right">
+                    <div>
+                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                        Added Flour Needed
+                      </span>
+                      <span className="mt-0.5 block font-mono text-lg font-semibold text-[#1C1917] tabular-nums">
+                        {formatWeight(targetResult.addedFlourNeededGrams, unit)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                        Total Dough Weight
+                      </span>
+                      <span className="mt-0.5 block font-mono text-lg font-semibold text-[#1C1917] tabular-nums">
+                        {formatWeight(targetResult.totalDoughGrams, unit)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="border-b border-stone-200/80 py-5">
+                  <div className={`rounded-xl border p-3.5 ${targetTier.accentBg} ${targetTier.accentBorder}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-sm font-semibold ${targetTier.accentText}`}>
+                        {targetTier.label} · {targetTier.styleSummary}
+                      </span>
+                      <span className="font-mono text-xs font-semibold text-stone-600 tabular-nums">
+                        {targetState.targetHydrationPct.toFixed(1)}%
+                      </span>
+                    </div>
+                    <p className={`mt-1.5 text-sm leading-relaxed ${targetTier.accentText}`}>
+                      {targetTier.handlingGuide}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="py-5">
+                  <h3 className="mb-3 text-sm font-semibold text-[#1C1917]">
+                    Mixing Bowl Checklist
+                  </h3>
+                  <table className="w-full border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-stone-200 text-left text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                        <th className="py-2 pr-3 font-semibold">Ingredient</th>
+                        <th className="py-2 px-2 text-right font-semibold">Add to Bowl</th>
+                        <th className="py-2 pl-2 text-right font-semibold">Total Incl. Starter</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-100">
+                      <tr>
+                        <td className="py-2.5 pr-3 font-medium text-[#1C1917]">Flour</td>
+                        <td className="py-2.5 px-2 text-right font-mono font-semibold text-[#1C1917] tabular-nums">
+                          {formatWeight(targetResult.addedFlourNeededGrams, unit)}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-mono text-stone-600 tabular-nums">
+                          {formatWeight(targetResult.totalFlourGrams, unit)} (100%)
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 pr-3 font-medium text-[#1C1917]">Water</td>
+                        <td className="py-2.5 px-2 text-right font-mono font-semibold text-[#C2410C] tabular-nums">
+                          {formatWeight(targetResult.addedWaterNeededGrams, unit)}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-mono text-stone-600 tabular-nums">
+                          {formatWeight(targetResult.targetTotalWaterGrams, unit)} (
+                          {targetState.targetHydrationPct.toFixed(1)}%)
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 pr-3 font-medium text-stone-700">
+                          Starter ({targetState.starterHydrationPct}% hyd.)
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono font-medium text-[#1C1917] tabular-nums">
+                          {formatWeight(targetResult.starterGrams, unit)}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-mono text-stone-500 tabular-nums">
+                          {formatWeight(targetResult.starterFlourGrams, unit)}F /{' '}
+                          {formatWeight(targetResult.starterWaterGrams, unit)}W
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 pr-3 font-medium text-stone-700">
+                          Salt ({targetState.saltPercent}%)
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono font-medium text-[#1C1917] tabular-nums">
+                          {formatWeight(targetResult.saltGrams, unit)}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-mono text-stone-600 tabular-nums">
+                          {formatWeight(targetResult.saltGrams, unit)}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="no-print flex flex-wrap items-center gap-3 border-t border-stone-200/80 pt-4">
+                  <button
+                    type="button"
+                    onClick={handleTransferTargetToAdvanced}
+                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#C2410C] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>Open in Advanced</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      trackEvent('print_sheet_clicked', { mode: 'target' });
+                      window.print();
+                    }}
+                    className="inline-flex h-10 items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-[#1C1917] hover:bg-stone-50 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Printer className="h-4 w-4 text-stone-600" aria-hidden="true" />
+                    <span>Print Sheet</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* TAB 3: ADVANCED BAKER'S WORKBENCH (All Pro Features Hidden Here)      */}
+      {/* ===================================================================== */}
+      {activeTab === 'advanced' && (
         <>
-          {/* Quick Recipe Presets (1-Click Load) */}
           <div className="no-print mb-5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-stone-500">
@@ -503,9 +1332,8 @@ export function SourdoughCalculator() {
             </div>
           </div>
 
-          {/* Main 2-Column Interactive Workspace */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-            {/* LEFT COLUMN: RECIPE INPUTS */}
+            {/* LEFT: FULL BAKER INPUTS */}
             <div className="no-print rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 lg:col-span-6">
               {/* Flour Blend Builder */}
               <div>
@@ -660,16 +1488,14 @@ export function SourdoughCalculator() {
                     <span>
                       Starter adds {formatWeight(result.starterWaterGrams, unit)}
                     </span>
-                    <span>
-                      {formatWeight(maxWaterSliderGrams, unit)}
-                    </span>
+                    <span>{formatWeight(maxWaterSliderGrams, unit)}</span>
                   </div>
                 </div>
               </div>
 
               <div className="my-5 border-t border-stone-200/80" />
 
-              {/* Sourdough Starter (Levain) Weight + Starter Hydration % */}
+              {/* Sourdough Starter Weight + Starter Hydration % */}
               <div className="space-y-4">
                 <div>
                   <div className="flex items-center justify-between gap-4">
@@ -720,7 +1546,6 @@ export function SourdoughCalculator() {
                   </div>
                 </div>
 
-                {/* Starter Hydration % */}
                 <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <label
@@ -1004,7 +1829,10 @@ export function SourdoughCalculator() {
                         step={1}
                         value={loafCount}
                         onChange={(e) => {
-                          const nextCount = Math.max(1, Number.parseInt(e.target.value, 10) || 1);
+                          const nextCount = Math.max(
+                            1,
+                            Number.parseInt(e.target.value, 10) || 1
+                          );
                           setLoafCount(nextCount);
                           applyLoafWeightScale(nextCount, targetLoafGrams);
                         }}
@@ -1033,10 +1861,9 @@ export function SourdoughCalculator() {
                 )}
               </div>
 
-              {/* Collapsible Advanced Options Drawer (hidden by default so beginners stay focused) */}
               <SourdoughAdvancedPanel
-                isOpen={advancedOpen}
-                onToggle={() => setAdvancedOpen((prev) => !prev)}
+                isOpen={advancedDrawerOpen}
+                onToggle={() => setAdvancedDrawerOpen((prev) => !prev)}
                 recipe={recipe}
                 unit={unit}
                 enrichedWaterGrams={result.enrichedWaterGrams}
@@ -1050,46 +1877,13 @@ export function SourdoughCalculator() {
                 onLoadFormula={handleLoadSavedFormula}
                 onDeleteFormula={handleDeleteSavedFormula}
               />
-
-              {/* Mobile Live Result Sticky Bar (stays pinned while editing inputs) */}
-              <div
-                aria-live="polite"
-                className="sticky bottom-0 z-30 -mx-5 -mb-5 mt-5 flex items-center justify-between gap-3 rounded-b-2xl border-t border-stone-200 bg-white/95 px-5 py-3 backdrop-blur-md shadow-[0_-8px_24px_-12px_rgba(28,25,23,0.18)] sm:-mx-6 sm:-mb-6 sm:px-6 lg:hidden"
-              >
-                <div className="min-w-0">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-stone-500">
-                    True Hydration · Live
-                  </span>
-                  <div className="flex items-baseline gap-2">
-                    <span className="font-serif text-2xl font-bold leading-none text-[#C2410C] tabular-nums">
-                      {result.trueHydrationPct.toFixed(1)}%
-                    </span>
-                    <span className="truncate font-mono text-xs font-medium text-stone-600 tabular-nums">
-                      {formatWeight(result.totalDoughGrams, unit)} dough
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    document
-                      .getElementById('results-card')
-                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  }}
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#C2410C] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#9A3412] cursor-pointer whitespace-nowrap"
-                >
-                  <span>Breakdown</span>
-                  <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
             </div>
 
-            {/* RIGHT COLUMN: LIVE OUTPUT DASHBOARD */}
+            {/* RIGHT: FULL DASHBOARD + CONSISTENCY METER + TABLE */}
             <div
               id="results-card"
               className="print-clean-card scroll-mt-4 rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 lg:col-span-6"
             >
-              {/* Hero True Hydration Display */}
               <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200/80 pb-5">
                 <div>
                   <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
@@ -1102,7 +1896,6 @@ export function SourdoughCalculator() {
                   </div>
                 </div>
 
-                {/* Secondary KPI Trio */}
                 <div className="grid grid-cols-3 gap-4 text-right sm:gap-6">
                   <div>
                     <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
@@ -1131,15 +1924,13 @@ export function SourdoughCalculator() {
                 </div>
               </div>
 
-              {/* Consistency Meter & Handling Guide */}
-              <div className="py-5 border-b border-stone-200/80">
+              <div className="border-b border-stone-200/80 py-5">
                 <DoughConsistencyMeter
                   hydrationPct={result.trueHydrationPct}
                   wholeGrainPct={result.wholeGrainPct}
                 />
               </div>
 
-              {/* Baker's Percentage Breakdown Table */}
               <div className="py-5">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-[#1C1917]">
@@ -1309,7 +2100,6 @@ export function SourdoughCalculator() {
                 </div>
               </div>
 
-              {/* Action Bar */}
               <div className="no-print flex flex-wrap items-center gap-2.5 border-t border-stone-200/80 pt-4">
                 <button
                   type="button"
@@ -1364,7 +2154,7 @@ export function SourdoughCalculator() {
                 <button
                   type="button"
                   onClick={() => {
-                    trackEvent('print_sheet_clicked', { mode: 'forward' });
+                    trackEvent('print_sheet_clicked', { mode: 'advanced' });
                     window.print();
                   }}
                   className="inline-flex h-10 items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-[#1C1917] transition-colors hover:bg-stone-50 whitespace-nowrap shrink-0 cursor-pointer"
@@ -1385,413 +2175,56 @@ export function SourdoughCalculator() {
             </div>
           </div>
         </>
-      ) : (
-        /* TAB 2: REVERSE CALCULATOR ("TARGET HYDRATION MODE") */
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          {/* LEFT COLUMN: TARGET INPUTS */}
-          <div className="no-print rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 lg:col-span-6">
-            <h2 className="font-serif text-xl font-semibold text-[#1C1917]">
-              Target Hydration Mode
-            </h2>
-            <p className="mt-1 text-sm text-stone-600">
-              Enter your total flour goal, starter weight, and desired hydration percentage to
-              find the exact added water and flour required.
-            </p>
+      )}
 
-            <div className="mt-5 space-y-5">
-              {/* Total Flour Target */}
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <label
-                    htmlFor="target-total-flour"
-                    className="text-sm font-semibold text-[#1C1917]"
-                  >
-                    Total Flour Target
-                  </label>
-                  <p className="text-xs text-stone-500">Includes flour inside starter</p>
-                </div>
-                <div className="w-36 shrink-0">
-                  <NumericUnitInput
-                    id="target-total-flour"
-                    grams={targetState.totalFlourGrams}
-                    unit={unit}
-                    ariaLabel="Target total flour weight"
-                    onChangeGrams={(g) =>
-                      setTargetState((prev) => ({ ...prev, totalFlourGrams: g }))
-                    }
-                  />
-                </div>
-              </div>
+      {/* ===================================================================== */}
+      {/* BELOW THE TOOL: H1, Editorial Description & Quick Recipe Presets       */}
+      {/* ===================================================================== */}
+      <div className="no-print mt-10 border-t border-stone-200/80 pt-8">
+        <div className="max-w-3xl">
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#1C1917] sm:text-4xl [text-wrap:balance]">
+            Sourdough Hydration Calculator
+          </h1>
+          <p className="mt-2.5 text-sm leading-relaxed text-stone-600 sm:text-base">
+            Calculate true sourdough dough hydration, baker&apos;s percentages, and starter
+            flour-water ratios in real time. Start with flour, water, and starter above, or
+            switch to <strong>Target %</strong> or <strong>Advanced</strong> for flour blends,
+            loaf scaling, enriched doughs, and water temperature (DDT).
+          </p>
+        </div>
 
-              <div className="border-t border-stone-200/80" />
-
-              {/* Starter Weight */}
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <label
-                    htmlFor="target-starter-weight"
-                    className="text-sm font-semibold text-[#1C1917]"
-                  >
-                    Starter Weight
-                  </label>
-                  <p className="text-xs text-stone-500 tabular-nums">
-                    Inoculation: {targetResult.inoculationPct.toFixed(1)}%
-                  </p>
-                </div>
-                <div className="w-36 shrink-0">
-                  <NumericUnitInput
-                    id="target-starter-weight"
-                    grams={targetState.starterGrams}
-                    unit={unit}
-                    ariaLabel="Target mode starter weight"
-                    onChangeGrams={(g) =>
-                      setTargetState((prev) => ({ ...prev, starterGrams: g }))
-                    }
-                  />
-                </div>
-              </div>
-
-              {/* Starter Hydration */}
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <label
-                  htmlFor="target-starter-hydration"
-                  className="text-sm font-medium text-stone-700"
-                >
-                  Starter Hydration %
-                </label>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[50, 100, 125].map((pct) => (
-                    <button
-                      key={pct}
-                      type="button"
-                      onClick={() =>
-                        setTargetState((prev) => ({
-                          ...prev,
-                          starterHydrationPct: pct,
-                        }))
-                      }
-                      className={`h-9 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
-                        targetState.starterHydrationPct === pct
-                          ? 'border-[#C2410C] bg-[#C2410C]/10 text-[#9A3412] font-semibold'
-                          : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
-                      }`}
-                    >
-                      {pct}%
-                    </button>
-                  ))}
-                  <div className="relative w-24 shrink-0">
-                    <input
-                      id="target-starter-hydration"
-                      type="number"
-                      min={10}
-                      max={300}
-                      step={5}
-                      value={targetState.starterHydrationPct}
-                      onChange={(e) => {
-                        const v = Number.parseFloat(e.target.value);
-                        setTargetState((prev) => ({
-                          ...prev,
-                          starterHydrationPct: Number.isNaN(v) ? 0 : Math.max(0, v),
-                        }));
-                      }}
-                      className="h-9 w-full rounded-md border border-stone-300 bg-white pr-6 pl-2.5 font-mono text-xs font-semibold text-[#1C1917] tabular-nums focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20"
-                    />
-                    <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 font-mono text-xs text-stone-400">
-                      %
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-t border-stone-200/80" />
-
-              {/* Desired Target Hydration % */}
-              <div>
-                <div className="flex items-center justify-between gap-4">
-                  <label
-                    htmlFor="desired-hydration-input"
-                    className="text-sm font-semibold text-[#1C1917]"
-                  >
-                    Desired Target Hydration %
-                  </label>
-                  <div className="relative w-28 shrink-0">
-                    <input
-                      id="desired-hydration-input"
-                      type="number"
-                      inputMode="decimal"
-                      min={45}
-                      max={110}
-                      step={0.5}
-                      value={targetState.targetHydrationPct}
-                      onChange={(e) => {
-                        const v = Number.parseFloat(e.target.value);
-                        setTargetState((prev) => ({
-                          ...prev,
-                          targetHydrationPct: Number.isNaN(v) ? 0 : Math.max(0, v),
-                        }));
-                      }}
-                      className="h-10 w-full rounded-lg border border-stone-300 bg-white pr-7 pl-3 font-mono text-sm font-semibold text-[#1C1917] tabular-nums focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20"
-                    />
-                    <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-mono text-xs text-stone-400">
-                      %
-                    </span>
-                  </div>
-                </div>
-                <div className="mt-3">
-                  <input
-                    type="range"
-                    aria-label="Target hydration percentage slider"
-                    className="crust-slider"
-                    min={50}
-                    max={95}
-                    step={0.5}
-                    value={Math.min(95, Math.max(50, targetState.targetHydrationPct))}
-                    onChange={(e) => {
-                      const v = Number.parseFloat(e.target.value);
-                      if (!Number.isNaN(v)) {
-                        setTargetState((prev) => ({ ...prev, targetHydrationPct: v }));
-                      }
-                    }}
-                  />
-                  <div className="mt-1 flex justify-between font-mono text-[11px] text-stone-400 tabular-nums">
-                    <span>50% Bagel</span>
-                    <span>70% Country</span>
-                    <span>78% Tartine</span>
-                    <span>95% Pan</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-t border-stone-200/80" />
-
-              {/* Salt % */}
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <label
-                    htmlFor="target-salt-pct"
-                    className="text-sm font-semibold text-[#1C1917]"
-                  >
-                    Salt Percentage
-                  </label>
-                  <p className="text-xs text-stone-500">Standard artisan dough uses 2%</p>
-                </div>
-                <div className="relative w-24 shrink-0">
-                  <input
-                    id="target-salt-pct"
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    max={6}
-                    step={0.1}
-                    value={targetState.saltPercent}
-                    onChange={(e) => {
-                      const v = Number.parseFloat(e.target.value);
-                      setTargetState((prev) => ({
-                        ...prev,
-                        saltPercent: Number.isNaN(v) ? 0 : Math.max(0, v),
-                      }));
-                    }}
-                    className="h-10 w-full rounded-lg border border-stone-300 bg-white pr-7 pl-3 font-mono text-sm font-medium text-[#1C1917] tabular-nums focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20"
-                  />
-                  <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-mono text-xs text-stone-400">
-                    %
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Mobile Live Result Sticky Bar (Target Hydration Mode) */}
-            <div
-              aria-live="polite"
-              className="sticky bottom-0 z-30 -mx-5 -mb-5 mt-5 flex items-center justify-between gap-3 rounded-b-2xl border-t border-stone-200 bg-white/95 px-5 py-3 backdrop-blur-md shadow-[0_-8px_24px_-12px_rgba(28,25,23,0.18)] sm:-mx-6 sm:-mb-6 sm:px-6 lg:hidden"
-            >
-              <div className="min-w-0">
-                <span className="block text-[10px] font-semibold uppercase tracking-wider text-stone-500">
-                  {targetResult.isFeasible ? 'Added Water Needed' : 'Check Target'}
-                </span>
-                {targetResult.isFeasible ? (
-                  <div className="flex items-baseline gap-2">
-                    <span className="font-serif text-2xl font-bold leading-none text-[#C2410C] tabular-nums">
-                      {formatWeight(targetResult.addedWaterNeededGrams, unit)}
-                    </span>
-                    <span className="truncate font-mono text-xs font-medium text-stone-600 tabular-nums">
-                      for {targetState.targetHydrationPct.toFixed(1)}%
-                    </span>
-                  </div>
-                ) : (
-                  <span className="block truncate text-sm font-semibold text-red-700">
-                    Not reachable
-                  </span>
-                )}
-              </div>
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-stone-500">
+            Quick Presets:
+          </span>
+          {RECIPE_PRESETS.map((preset) => {
+            const isActive = activePresetId === preset.id;
+            return (
               <button
+                key={preset.id}
                 type="button"
                 onClick={() => {
+                  handleLoadPreset(preset.id);
                   document
-                    .getElementById('target-results-card')
+                    .getElementById('calculator')
                     ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }}
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-[#C2410C] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#9A3412] cursor-pointer whitespace-nowrap"
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isActive
+                    ? 'border-[#C2410C] bg-[#C2410C]/8 text-[#9A3412] font-semibold'
+                    : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300 hover:bg-stone-50'
+                }`}
+                title={preset.description}
               >
-                <span>Checklist</span>
-                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{preset.name}</span>
+                <span className="font-mono text-[11px] opacity-80 tabular-nums">
+                  ({preset.hydrationLabel})
+                </span>
               </button>
-            </div>
-          </div>
-
-          {/* RIGHT COLUMN: REVERSE CALCULATOR OUTPUTS */}
-          <div
-            id="target-results-card"
-            className="print-clean-card scroll-mt-4 rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 lg:col-span-6"
-          >
-            {!targetResult.isFeasible ? (
-              <div
-                role="alert"
-                className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-red-900"
-              >
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-700" aria-hidden="true" />
-                <div>
-                  <h3 className="text-sm font-semibold">Target Hydration Not Reachable</h3>
-                  <p className="mt-1 text-sm leading-relaxed">
-                    {targetResult.infeasibilityReason}
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-end justify-between gap-4 border-b border-stone-200/80 pb-5">
-                  <div>
-                    <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-                      Exact Added Water Needed
-                    </span>
-                    <div className="mt-1 font-serif text-5xl font-bold tracking-tight text-[#C2410C] sm:text-6xl tabular-nums">
-                      {formatWeight(targetResult.addedWaterNeededGrams, unit)}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-5 text-right">
-                    <div>
-                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                        Added Flour Needed
-                      </span>
-                      <span className="mt-0.5 block font-mono text-lg font-semibold text-[#1C1917] tabular-nums">
-                        {formatWeight(targetResult.addedFlourNeededGrams, unit)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                        Total Dough Weight
-                      </span>
-                      <span className="mt-0.5 block font-mono text-lg font-semibold text-[#1C1917] tabular-nums">
-                        {formatWeight(targetResult.totalDoughGrams, unit)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Expected Dough Feel */}
-                <div className="py-5 border-b border-stone-200/80">
-                  <div className={`rounded-xl border p-3.5 ${targetTier.accentBg} ${targetTier.accentBorder}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`text-sm font-semibold ${targetTier.accentText}`}>
-                        {targetTier.label} · {targetTier.styleSummary}
-                      </span>
-                      <span className="font-mono text-xs font-semibold text-stone-600 tabular-nums">
-                        {targetState.targetHydrationPct.toFixed(1)}%
-                      </span>
-                    </div>
-                    <p className={`mt-1.5 text-sm leading-relaxed ${targetTier.accentText}`}>
-                      {targetTier.handlingGuide}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Mixing Bench Sheet */}
-                <div className="py-5">
-                  <h3 className="mb-3 text-sm font-semibold text-[#1C1917]">
-                    Mixing Bowl Checklist
-                  </h3>
-                  <table className="w-full border-collapse text-sm">
-                    <thead>
-                      <tr className="border-b border-stone-200 text-left text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                        <th className="py-2 pr-3 font-semibold">Ingredient</th>
-                        <th className="py-2 px-2 text-right font-semibold">Add to Bowl</th>
-                        <th className="py-2 pl-2 text-right font-semibold">Total Incl. Starter</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100">
-                      <tr>
-                        <td className="py-2.5 pr-3 font-medium text-[#1C1917]">Flour</td>
-                        <td className="py-2.5 px-2 text-right font-mono font-semibold text-[#1C1917] tabular-nums">
-                          {formatWeight(targetResult.addedFlourNeededGrams, unit)}
-                        </td>
-                        <td className="py-2.5 pl-2 text-right font-mono text-stone-600 tabular-nums">
-                          {formatWeight(targetResult.totalFlourGrams, unit)} (100%)
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2.5 pr-3 font-medium text-[#1C1917]">Water</td>
-                        <td className="py-2.5 px-2 text-right font-mono font-semibold text-[#C2410C] tabular-nums">
-                          {formatWeight(targetResult.addedWaterNeededGrams, unit)}
-                        </td>
-                        <td className="py-2.5 pl-2 text-right font-mono text-stone-600 tabular-nums">
-                          {formatWeight(targetResult.targetTotalWaterGrams, unit)} (
-                          {targetState.targetHydrationPct.toFixed(1)}%)
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2.5 pr-3 font-medium text-stone-700">
-                          Starter ({targetState.starterHydrationPct}% hyd.)
-                        </td>
-                        <td className="py-2.5 px-2 text-right font-mono font-medium text-[#1C1917] tabular-nums">
-                          {formatWeight(targetResult.starterGrams, unit)}
-                        </td>
-                        <td className="py-2.5 pl-2 text-right font-mono text-stone-500 tabular-nums">
-                          {formatWeight(targetResult.starterFlourGrams, unit)}F /{' '}
-                          {formatWeight(targetResult.starterWaterGrams, unit)}W
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="py-2.5 pr-3 font-medium text-stone-700">
-                          Salt ({targetState.saltPercent}%)
-                        </td>
-                        <td className="py-2.5 px-2 text-right font-mono font-medium text-[#1C1917] tabular-nums">
-                          {formatWeight(targetResult.saltGrams, unit)}
-                        </td>
-                        <td className="py-2.5 pl-2 text-right font-mono text-stone-600 tabular-nums">
-                          {formatWeight(targetResult.saltGrams, unit)}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="no-print flex flex-wrap items-center gap-3 border-t border-stone-200/80 pt-4">
-                  <button
-                    type="button"
-                    onClick={handleTransferTargetToForward}
-                    className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#C2410C] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#9A3412] whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <span>Open in Full Calculator</span>
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      trackEvent('print_sheet_clicked', { mode: 'target' });
-                      window.print();
-                    }}
-                    className="inline-flex h-10 items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 text-sm font-medium text-[#1C1917] hover:bg-stone-50 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Printer className="h-4 w-4 text-stone-600" aria-hidden="true" />
-                    <span>Print Sheet</span>
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
+            );
+          })}
         </div>
-      )}
+      </div>
 
       <ShareCardModal
         isOpen={shareOpen}
