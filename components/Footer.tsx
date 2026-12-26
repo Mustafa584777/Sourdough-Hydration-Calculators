@@ -11,7 +11,7 @@ export function Footer() {
             className="inline-flex items-center gap-2.5 font-serif text-sm font-semibold text-[#1C1917] whitespace-nowrap"
           >
             <Image
-              src="/logo.png"
+              src="/favicon.png"
               alt="Sourdough Hydration Calculator logo"
               width={28}
               height={28}

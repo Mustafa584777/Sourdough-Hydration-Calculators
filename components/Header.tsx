@@ -13,25 +13,25 @@ export function Header() {
 
   return (
     <header className="no-print border-b border-stone-200/90 bg-[#FAF8F5]/95">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-4 py-3.5 sm:px-6">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 sm:gap-5 lg:gap-8 px-4 py-3.5 sm:px-6">
         <Link
           href="/"
-          className="inline-flex items-center gap-2.5 font-serif text-lg font-semibold tracking-tight text-[#1C1917] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C] rounded-sm"
+          className="inline-flex min-w-0 items-center gap-2 sm:gap-2.5 font-serif text-base sm:text-lg font-semibold tracking-tight text-[#1C1917] lg:whitespace-nowrap lg:shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C2410C] rounded-sm"
         >
           <Image
-            src="/logo.png"
-            alt="Sourdough Hydration logo"
+            src="/favicon.png"
+            alt="Sourdough Hydration Calculator logo"
             width={32}
             height={32}
             referrerPolicy="no-referrer"
             className="h-8 w-8 rounded-md object-contain shrink-0"
           />
-          <span>Sourdough Hydration</span>
+          <span>Sourdough Hydration Calculator</span>
         </Link>
 
         <nav
           aria-label="Primary navigation"
-          className="hidden md:flex items-center gap-6 text-sm font-medium text-stone-600"
+          className="hidden md:flex items-center gap-4 lg:gap-6 text-sm font-medium text-stone-600"
         >
           <Link
             href="/#calculator"
