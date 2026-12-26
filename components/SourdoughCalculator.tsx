@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   AlertTriangle,
   ArrowRight,
@@ -428,8 +429,34 @@ export function SourdoughCalculator() {
         }
       }}
     >
-      {/* Compact Top Control Bar — Tool Starts Immediately Above the Fold */}
-      <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3">
+      {/* Compact 1-Second Trust Header — Keeps Entire Tool Above the Fold */}
+      <div className="no-print mb-4 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+        <div>
+          <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl [text-wrap:balance]">
+            Sourdough Hydration Calculator
+          </h1>
+          <p className="mt-1 text-xs text-stone-600 sm:text-sm">
+            Enter flour, water &amp; starter for true dough hydration—or switch to{' '}
+            <Link
+              href="/starter-hydration-calculator"
+              className="font-medium text-[#C2410C] underline-offset-4 hover:underline"
+            >
+              Starter Ratio
+            </Link>{' '}
+            or the{' '}
+            <a
+              href="#hydration-chart"
+              className="font-medium text-[#1C1917] underline-offset-4 hover:underline"
+            >
+              Hydration Chart
+            </a>
+            .
+          </p>
+        </div>
+      </div>
+
+      {/* Compact Top Control Bar */}
+      <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3">
         <div
           role="tablist"
           aria-label="Calculator mode"
@@ -449,7 +476,7 @@ export function SourdoughCalculator() {
                 : 'text-stone-600 hover:text-[#1C1917]'
             }`}
           >
-            Simple
+            Check Recipe
           </button>
           <button
             type="button"
@@ -568,7 +595,20 @@ export function SourdoughCalculator() {
 
           {/* LEFT CARD: 4 SIMPLE INPUTS ONLY */}
           <div className="no-print flex flex-col justify-between rounded-2xl border border-stone-200/90 bg-white p-5 sm:p-6 lg:col-span-6">
-            <div className="space-y-5">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+                <span className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+                  Enter Your Ingredients
+                </span>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-stone-200 bg-stone-50 px-2.5 text-[11px] font-semibold text-stone-600 transition-colors hover:bg-stone-100 hover:text-[#1C1917] cursor-pointer"
+                >
+                  <Eraser className="h-3 w-3" aria-hidden="true" />
+                  <span>Clear</span>
+                </button>
+              </div>
               {/* 1. Flour */}
               <div>
                 <div className="flex items-center justify-between gap-4">
@@ -2178,18 +2218,18 @@ export function SourdoughCalculator() {
       )}
 
       {/* ===================================================================== */}
-      {/* BELOW THE TOOL: H1, Editorial Description & Quick Recipe Presets       */}
+      {/* BELOW THE TOOL: Quick Recipe Presets & Overview                       */}
       {/* ===================================================================== */}
       <div className="no-print mt-10 border-t border-stone-200/80 pt-8">
         <div className="max-w-3xl">
-          <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#1C1917] sm:text-4xl [text-wrap:balance]">
-            Sourdough Hydration Calculator
-          </h1>
-          <p className="mt-2.5 text-sm leading-relaxed text-stone-600 sm:text-base">
+          <h2 className="font-serif text-xl font-semibold tracking-tight text-[#1C1917] sm:text-2xl [text-wrap:balance]">
+            Quick Sourdough Presets &amp; Formula Overview
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-stone-600 sm:text-base">
             Calculate true sourdough dough hydration, baker&apos;s percentages, and starter
-            flour-water ratios in real time. Start with flour, water, and starter above, or
-            switch to <strong>Target %</strong> or <strong>Advanced</strong> for flour blends,
-            loaf scaling, enriched doughs, and water temperature (DDT).
+            flour-water ratios in real time. Load a proven formula below, or switch to{' '}
+            <strong>Target %</strong> or <strong>Advanced</strong> for flour blends, loaf
+            scaling, enriched doughs, and water temperature (DDT).
           </p>
         </div>
 
