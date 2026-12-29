@@ -6,9 +6,9 @@ import { Footer } from '@/components/Footer';
 import { STARTER_FAQ_ITEMS } from '@/lib/starter-math';
 
 const PAGE_URL = 'https://sourdoughhydrationcalculator.online/starter-hydration-calculator';
-const PAGE_TITLE = 'Sourdough Starter Hydration & Ratio Calculator (1:1:1 to 1:10:10)';
+const PAGE_TITLE = 'Sourdough Starter Hydration & Ratio Calculator (1:1 to 1:10)';
 const PAGE_DESCRIPTION =
-  'Free sourdough starter hydration percentage & feeding ratio calculator. Calculate true hydration for 1:1:1, 1:2:2, or 1:5:5 feeds, convert liquid starter to stiff levain, and weigh exact builds.';
+  'Free sourdough starter hydration percentage & ratio calculator. Calculate 1:1:1 to 1:10:10 feeds, convert liquid starter to stiff levain, and weigh builds.';
 
 export const metadata: Metadata = {
   title: PAGE_TITLE,
@@ -30,11 +30,20 @@ export const metadata: Metadata = {
     siteName: 'Sourdough Hydration Calculator',
     type: 'website',
     locale: 'en_US',
+    images: [
+      {
+        url: '/og-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'Sourdough Starter Hydration & Ratio Calculator',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
     title: PAGE_TITLE,
     description: PAGE_DESCRIPTION,
+    images: ['/og-image.png'],
   },
 };
 

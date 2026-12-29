@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -37,10 +38,20 @@ import {
   getHydrationTier,
   gramsToDisplayValue,
 } from '@/lib/sourdough-math';
-import { DoughConsistencyMeter } from '@/components/DoughConsistencyMeter';
-import { ShareCardModal } from '@/components/ShareCardModal';
-import { SourdoughAdvancedPanel } from '@/components/SourdoughAdvancedPanel';
 import { trackEvent } from '@/lib/analytics';
+
+const DoughConsistencyMeter = dynamic(
+  () => import('@/components/DoughConsistencyMeter').then((m) => m.DoughConsistencyMeter),
+  { ssr: false }
+);
+const ShareCardModal = dynamic(
+  () => import('@/components/ShareCardModal').then((m) => m.ShareCardModal),
+  { ssr: false }
+);
+const SourdoughAdvancedPanel = dynamic(
+  () => import('@/components/SourdoughAdvancedPanel').then((m) => m.SourdoughAdvancedPanel),
+  { ssr: false }
+);
 
 type ActiveTab = 'simple' | 'target' | 'advanced';
 
@@ -2266,13 +2277,15 @@ export function SourdoughCalculator() {
         </div>
       </div>
 
-      <ShareCardModal
-        isOpen={shareOpen}
-        onClose={() => setShareOpen(false)}
-        state={recipe}
-        result={result}
-        unit={unit}
-      />
+      {shareOpen && (
+        <ShareCardModal
+          isOpen={shareOpen}
+          onClose={() => setShareOpen(false)}
+          state={recipe}
+          result={result}
+          unit={unit}
+        />
+      )}
     </section>
   );
 }

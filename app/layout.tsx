@@ -27,9 +27,9 @@ const jetbrainsMono = JetBrains_Mono({
 const SITE_URL = 'https://sourdoughhydrationcalculator.online';
 const GTM_ID = 'GTM-T5K3FG6K';
 const CLARITY_ID = 'zxafyx2iyw';
-const PAGE_TITLE = "Sourdough Hydration Calculator Online – True Baker's Percentage Tool";
+const PAGE_TITLE = 'Sourdough Hydration Calculator Online – True Percentage Tool';
 const PAGE_DESCRIPTION =
-  "Free online sourdough hydration calculator with starter & levain math. Calculate true dough hydration, baker's percentages, flour blends, and scale recipes in grams or ounces.";
+  'Free online sourdough hydration percentage & ratio calculator with chart. Compute true dough hydration with starter math, flour blends, and loaf scaling.';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -37,6 +37,7 @@ export const metadata: Metadata = {
   description: PAGE_DESCRIPTION,
   keywords: [
     'sourdough hydration calculator',
+    'sourdough hydration percentage calculator online',
     'baker percentage calculator',
     'sourdough starter hydration',
     'levain math calculator',
@@ -58,11 +59,20 @@ export const metadata: Metadata = {
     siteName: 'Sourdough Hydration Calculator',
     type: 'website',
     locale: 'en_US',
+    images: [
+      {
+        url: '/og-image.png',
+        width: 1200,
+        height: 630,
+        alt: 'Sourdough Hydration Calculator – True Baker Percentage Tool',
+      },
+    ],
   },
   twitter: {
     card: 'summary_large_image',
     title: PAGE_TITLE,
     description: PAGE_DESCRIPTION,
+    images: ['/og-image.png'],
   },
   robots: {
     index: true,

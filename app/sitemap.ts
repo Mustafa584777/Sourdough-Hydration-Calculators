@@ -3,7 +3,8 @@ import type { MetadataRoute } from 'next';
 const SITE_URL = 'https://sourdoughhydrationcalculator.online';
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const updatedToday = new Date('2026-12-22T00:00:00.000Z');
+  const updatedToday = new Date('2026-12-29T00:00:00.000Z');
+  const privacyUpdated = new Date('2026-12-22T00:00:00.000Z');
   const initialDate = new Date('2026-11-13T00:00:00.000Z');
 
   return [
@@ -33,7 +34,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     {
       url: `${SITE_URL}/privacy-policy`,
-      lastModified: updatedToday,
+      lastModified: privacyUpdated,
       changeFrequency: 'monthly',
       priority: 0.4,
     },
